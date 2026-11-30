@@ -29,6 +29,32 @@ public class XApiKeyLoadService : IXApiKeyLoadService
         _logger = logger;
     }
 
+    public async Task Reset(OrganizationEntity organization)
+    {
+        var inn = (organization.Inn ?? string.Empty).Trim();
+        if (inn.Length == 0)
+            return;
+
+        // Кэш считает ключ живым, пока срок не меньше текущего времени.
+        _applicationState.UpdateXApiKey(inn, string.Empty, DateTime.Now.AddSeconds(-1));
+        _applicationState.ClearXApiKeyPostpone(inn);
+
+        var fresh = await _repository.GetById(organization.Id);
+        if (fresh.IsFailure)
+        {
+            _logger.LogWarning("Не удалось перечитать организацию {id} для сброса срока x-api-key: {error}", organization.Id, fresh.Error);
+            return;
+        }
+
+        if (fresh.Value.XApiKeyExpiresAt == null)
+            return;
+
+        fresh.Value.XApiKeyExpiresAt = null;
+        var saved = await _repository.Update(fresh.Value);
+        if (saved.IsFailure)
+            _logger.LogWarning("Не удалось сбросить срок x-api-key для {inn}: {error}", inn, saved.Error);
+    }
+
     public async Task Refresh(IEnumerable<OrganizationEntity> organizations, CancellationToken cancellationToken)
     {
         foreach (var organization in organizations)

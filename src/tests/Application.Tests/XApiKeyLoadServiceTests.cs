@@ -219,6 +219,29 @@ public class XApiKeyLoadServiceTests
     }
 
     /// <summary>
+    /// Запрос UUID сбрасывает живой ключ, срок в документе и паузу: следующий Refresh берёт ключ заново.
+    /// </summary>
+    [Fact]
+    public async Task Reset_убирает_живой_ключ_срок_и_паузу()
+    {
+        var auth = new RecordingAuthService(new TrueApiSession("cdn-key", DateTime.Now.AddHours(1)));
+        var repository = new MemoryOrganizationRepository();
+        var until = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Local);
+        repository.Store["o1"] = Org("o1", "7700000000", "serial");
+        repository.Store["o1"].XApiKeyExpiresAt = until;
+        var state = new MemoryApplicationState();
+        state.UpdateXApiKey("7700000000", "already", until);
+        state.PostponeXApiKey("7700000000", DateTime.Now.AddHours(10));
+        var sut = new XApiKeyLoadService(auth, state, repository, NullLogger<XApiKeyLoadService>.Instance);
+
+        await sut.Reset(repository.Store["o1"]);
+
+        Assert.Equal(string.Empty, state.XApiKey("7700000000").Token);
+        Assert.Null(repository.Store["o1"].XApiKeyExpiresAt);
+        Assert.Null(state.XApiKeyPostponedUntil("7700000000"));
+    }
+
+    /// <summary>
     /// Успешный ключ снимает паузу, поставленную прошлым просроченным ответом.
     /// </summary>
     [Fact]

@@ -61,11 +61,14 @@ public class TrueApiTokenLoaderWorker : BackgroundService
             var repository = scope.ServiceProvider.GetRequiredService<IOrganizationRepository>();
             var organizations = await repository.All();
             var due = TrueApiTokenRefresh.Due(organizations, _applicationState.TrueApiToken);
+            var xApiKeys = scope.ServiceProvider.GetRequiredService<IXApiKeyLoadService>();
 
             foreach (var organisation in due)
             {
                 if (stoppingToken.IsCancellationRequested)
                     return;
+
+                await xApiKeys.Reset(organisation);
 
                 var inn = organisation.Inn;
 
@@ -86,7 +89,6 @@ public class TrueApiTokenLoaderWorker : BackgroundService
                 _logger.LogInformation("Для {inn} получен новый токен, который действует до {tokenLifeUntil}", inn, session.LiveUntil);
             }
 
-            var xApiKeys = scope.ServiceProvider.GetRequiredService<IXApiKeyLoadService>();
             await xApiKeys.Refresh(TrueApiTokenRefresh.ForXApiKey(organizations), stoppingToken);
         }
         catch (Exception ex)
