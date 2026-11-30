@@ -1,4 +1,4 @@
-﻿using Domain.Bot;
+using Domain.Bot;
 using Domain.Configuration.Interfaces;
 using Domain.Configuration.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,20 +31,29 @@ public class MessagesSendWorker : BackgroundService
 #endif
         while (!stoppingToken.IsCancellationRequested)
         {
-            var settings = await _settings.Current().ConfigureAwait(false);
-            var bot = settings.BotSettings;
+            try
+            {
+                var settings = await _settings.Current().ConfigureAwait(false);
+                var bot = settings.BotSettings;
 
-            var delay = GetDelayToNextSchedule(bot);
-            _logger.LogInformation("Следующая отправка сообщений запланирована через {delay}", delay);
+                var delay = GetDelayToNextSchedule(bot);
+                _logger.LogInformation("Следующая отправка сообщений запланирована через {delay}", delay);
 
-            await Task.Delay(delay, stoppingToken);
+                await Task.Delay(delay, stoppingToken);
 
-            if (stoppingToken.IsCancellationRequested)
-                break;
+                if (stoppingToken.IsCancellationRequested)
+                    break;
 
-            using var scope = _scopeFactory.CreateScope();
-            var constructor = scope.ServiceProvider.GetRequiredService<IAlertMessageConstructor>();
-            await constructor.SendNodesStatus(bot);
+                using var scope = _scopeFactory.CreateScope();
+                var constructor = scope.ServiceProvider.GetRequiredService<IAlertMessageConstructor>();
+                await constructor.SendNodesStatus(bot);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                // Сбой круга не должен останавливать хост: расписание пересчитается заново.
+                _logger.LogError(ex, "Ошибка воркера отправки сообщений");
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
         }
     }
 

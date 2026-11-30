@@ -4,6 +4,7 @@ using Application.MarkingCalendar.Services;
 using Authentication;
 using Configuration;
 using CouchDb;
+using Sqlite;
 using Dadata;
 using Domain.Configuration;
 using Domain.Database;
@@ -18,7 +19,6 @@ using System.Threading.RateLimiting;
 using Scalar.AspNetCore;
 using Shared.Installer;
 using TrueApiIntegration;
-using GisMtExchange;
 using EtrnOfd;
 using EtrnSaby;
 using VetisApi;
@@ -56,6 +56,7 @@ builder.Services.AddConfigurationServices();
 
 builder.Services.AddConfigureLogger(appSettings.LoggerSettings);
 builder.Services.AddCouchDb(appSettings.DatabaseConnection);
+builder.Services.AddGisMtMarks();
 builder.Services.AddApplicationServices();
 builder.Services.AddHttpClient(MarkingCalendarService.HttpClientName, client =>
 {
@@ -65,7 +66,6 @@ builder.Services.AddHttpClient(MarkingCalendarService.HttpClientName, client =>
     client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 });
 builder.Services.AddTrueApiIntegration();
-builder.Services.AddGisMtExchange();
 builder.Services.AddVetisApi();
 builder.Services.AddDadata();
 builder.Services.AddEtrnSaby();

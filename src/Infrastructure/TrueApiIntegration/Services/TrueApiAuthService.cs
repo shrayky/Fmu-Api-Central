@@ -3,6 +3,7 @@ using CryptoPro.Security.Cryptography.Pkcs;
 using CryptoPro.Security.Cryptography.X509Certificates;
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Configuration.Interfaces;
 using Domain.TrueApiIntegration;
 using Domain.TrueApiIntegration.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public class TrueApiAuthService : ITrueApiAuthService
 {
     private readonly ILogger<TrueApiAuthService> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IParametersService _parameters;
 
     private const string Url = "https://markirovka.crpt.ru";
     private const string CdnUrl = "https://cdn.crpt.ru";
@@ -29,10 +31,14 @@ public class TrueApiAuthService : ITrueApiAuthService
     private const string SignInPath = "/api/v3/true-api/auth/simpleSignIn";
     private const string PermissiveAccessPath = "/api/v3/true-api/auth/permissive-access";
 
-    public TrueApiAuthService(ILogger<TrueApiAuthService> logger, IHttpClientFactory httpClientFactory)
+    public TrueApiAuthService(
+        ILogger<TrueApiAuthService> logger,
+        IHttpClientFactory httpClientFactory,
+        IParametersService parameters)
     {
         _logger = logger;
         _httpClientFactory = httpClientFactory;
+        _parameters = parameters;
     }
 
     public async Task<Result<TrueApiSession>> GenerateToken(string inn, string password, string signatureNumber)
@@ -59,8 +65,7 @@ public class TrueApiAuthService : ITrueApiAuthService
 
     private async Task<Result<DataWithUuid>> DataForEncrypt()
     {
-        using var httpClient = _httpClientFactory.CreateClient("TrueApiIntegration");
-        httpClient.BaseAddress = new Uri(Url);
+        using var httpClient = await TokenClient(Url);
 
         try
         {
@@ -172,8 +177,7 @@ public class TrueApiAuthService : ITrueApiAuthService
 
     private async Task<Result<TrueApiSession>> FinishAuth(string encodedData, string requestId, string inn)
     {
-        using var httpClient = _httpClientFactory.CreateClient("TrueApiIntegration");
-        httpClient.BaseAddress = new Uri(Url);
+        using var httpClient = await TokenClient(Url);
 
         var data = TrueApiUnitedSignIn.Body(requestId, encodedData, inn);
 
@@ -210,8 +214,7 @@ public class TrueApiAuthService : ITrueApiAuthService
 
     private async Task<Result<TrueApiSession>> FinishPermissiveAccess(string encodedData)
     {
-        using var httpClient = _httpClientFactory.CreateClient("TrueApiIntegration");
-        httpClient.BaseAddress = new Uri(CdnUrl);
+        using var httpClient = await TokenClient(CdnUrl);
 
         var data = TrueApiPermissiveAccess.Body(encodedData);
 
@@ -244,5 +247,17 @@ public class TrueApiAuthService : ITrueApiAuthService
             _logger.LogError("Ошибка получения x-api-key в true api {err}", ex);
             return Result.Failure<TrueApiSession>($"Ошибка получения x-api-key в true api {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Клиент True API с таймаутом токена из текущих настроек. Клиент создаётся на запрос,
+    /// поэтому смена настройки не требует перезапуска.
+    /// </summary>
+    private async Task<HttpClient> TokenClient(string baseUrl)
+    {
+        var client = _httpClientFactory.CreateClient("TrueApiIntegration");
+        client.BaseAddress = new Uri(baseUrl);
+        client.Timeout = (await _parameters.Current()).ServerSettings.TokenTimeout();
+        return client;
     }
 }

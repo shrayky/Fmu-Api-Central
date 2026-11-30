@@ -10,6 +10,8 @@ using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Dto;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.Etrn;
+using Domain.GisMt;
+using Domain.GisMt.Models;
 using Domain.TrueApiIntegration;
 using Domain.TrueApiIntegration.Interfaces;
 
@@ -971,6 +973,79 @@ public class OrganizationManagerServiceTests
         Assert.Equal("new-client", view.ClientId);
         Assert.Equal("", view.KeycloakUrl);
         Assert.Equal("", view.Realm);
+    }
+
+    /// <summary>
+    /// Группа из True API приходит без русского имени — во view подставляется название из справочника.
+    /// Уже заполненное имя не заменяется, сохранённая группа не меняется.
+    /// </summary>
+    [Fact]
+    public async Task List_подставляет_русское_имя_группы_из_справочника()
+    {
+        var repository = new FakeOrganizationRepository();
+        repository.Store["o1"] = new OrganizationEntity
+        {
+            Id = "o1",
+            Name = "Орг",
+            Inn = "1234567890",
+            GisMtProductGroups =
+            [
+                new GisMtConnectedProductGroup { Code = 8, Name = "milk", GroupName = "" },
+                new GisMtConnectedProductGroup { Code = 12, Name = "water", GroupName = "Вода из источника" }
+            ]
+        };
+        var sut = CreateSut(repository);
+
+        var view = Assert.Single((await sut.List(1, 50)).Content);
+
+        Assert.Equal("Молочная продукция", view.GisMtProductGroups[0].GroupName);
+        Assert.Equal("Вода из источника", view.GisMtProductGroups[1].GroupName);
+        Assert.Equal("", repository.Store["o1"].GisMtProductGroups[0].GroupName);
+    }
+
+    /// <summary>
+    /// Нули и неразобранное время из формы приводятся к умолчаниям до записи и возвращаются во view.
+    /// </summary>
+    [Fact]
+    public async Task Update_нормализует_настройки_ГИС_МТ()
+    {
+        var repository = new FakeOrganizationRepository();
+        repository.Store["o1"] = new OrganizationEntity { Id = "o1", Name = "Орг", Inn = "1234567890" };
+        var sut = CreateSut(repository);
+
+        var result = await sut.Update(new OrganizationView
+        {
+            Id = "o1",
+            Name = "Орг",
+            Inn = "1234567890",
+            TrueApiIntegrationSettings = new TrueApiIntegrationSettings(),
+            GisMtSettings = new OrganizationGisMtSettings
+            {
+                AutoWriteOff = true,
+                LoadDocuments = false,
+                DocumentsPollIntervalMinutes = 0,
+                DocumentsSyncDays = 0,
+                MarkRetentionDays = 0,
+                WriteOffTime = "25:99",
+                StockLoadTime = "01:30"
+            }
+        });
+
+        Assert.True(result.IsSuccess);
+
+        var stored = repository.Store["o1"].GisMtSettings;
+        Assert.True(stored.AutoWriteOff);
+        Assert.False(stored.LoadDocuments);
+        Assert.Equal(10, stored.DocumentsPollIntervalMinutes);
+        Assert.Equal(1, stored.DocumentsSyncDays);
+        Assert.Equal(365, stored.MarkRetentionDays);
+        Assert.Equal("05:00", stored.WriteOffTime);
+        Assert.Equal("01:30", stored.StockLoadTime);
+
+        var view = Assert.Single((await sut.List(1, 50)).Content);
+        Assert.Equal(10, view.GisMtSettings.DocumentsPollIntervalMinutes);
+        Assert.Equal("01:30", view.GisMtSettings.StockLoadTime);
+        Assert.False(view.GisMtSettings.LoadDocuments);
     }
 
     private static OrganizationManagerService CreateSut(

@@ -17,13 +17,14 @@ public class DatabaseIndexes
                 { DatabaseNames.SoftwareUpdateFiles, SoftwareUpdateFilesSchema() },
                 { DatabaseNames.MarkCheckingStatistic, MarkCheckingStatisticIndexSchema() },
                 { DatabaseNames.GisMtDocuments, GisMtDocumentsIndexSchema() },
-                { DatabaseNames.GisMtMarks, GisMtMarksIndexSchema() },
                 { DatabaseNames.AlertTemplates, AlertTemplatesIndexSchema() },
                 { DatabaseNames.CrptViolations, CrptViolationsIndexSchema() },
                 { DatabaseNames.VetisIncoming, VetisIncomingIndexSchema() },
                 { DatabaseNames.VetisApplications, VetisApplicationsIndexSchema() },
                 { DatabaseNames.EtrnIncoming, EtrnIncomingIndexSchema() },
-                { DatabaseNames.EtrnRequests, EtrnRequestsIndexSchema() }
+                { DatabaseNames.EtrnRequests, EtrnRequestsIndexSchema() },
+                { DatabaseNames.GisMtReceipts, GisMtReceiptsIndexSchema() },
+                { DatabaseNames.GisMtRequests, GisMtRequestsIndexSchema() }
             };
     }
 
@@ -115,16 +116,9 @@ public class DatabaseIndexes
         [
             new("gis-mt-doc-number-idx", new(["data.number"])),
             new("gis-mt-doc-loaded-at-idx", new(["data.loadedAt"])),
-        ];
-
-    private static CouchDbIndexDefinition[] GisMtMarksIndexSchema() =>
-        [
-            new("gis-mt-mark-cis-idx", new(["data.cis"])),
-            new("gis-mt-mark-sgtin-idx", new(["data.sGtin"])),
-            new("gis-mt-mark-product-group-idx", new(["data.productGroup"])),
-            new("gis-mt-mark-product-group-loaded-at-idx", new(["data.productGroup", "data.infoLoadedAt"])),
-            new("gis-mt-mark-info-loaded-at-idx", new(["data.infoLoadedAt"])),
-            new("gis-mt-mark-cleanup-idx", new(["data.infoLoadedAt", "data.sold"])),
+            new("gis-mt-doc-inn-loaded-at-idx", new(["data.organisationInn", "data.loadedAt"])),
+            new("gis-mt-doc-inn-status-loaded-at-idx", new(["data.organisationInn", "data.status", "data.loadedAt"])),
+            new("gis-mt-doc-status-loaded-at-idx", new(["data.status", "data.loadedAt"])),
         ];
 
     private static CouchDbIndexDefinition[] AlertTemplatesIndexSchema() =>
@@ -137,5 +131,26 @@ public class DatabaseIndexes
             new("inn-idx", new(["data.inn"])),
             new("date-idx", new(["data.date"])),
             new("inn-date-idx", new(["data.inn", "data.date"])),
+        ];
+
+    private static CouchDbIndexDefinition[] GisMtReceiptsIndexSchema() =>
+        [
+            new("receipt-created-at-idx", new(["data.createdAt"])),
+            new("receipt-inn-status-created-at-idx", new(["data.organisationInn", "data.status", "data.createdAt"])),
+            new("receipt-inn-created-at-idx", new(["data.organisationInn", "data.createdAt"])),
+            new("receipt-status-created-at-idx", new(["data.status", "data.createdAt"])),
+            new("receipt-status-idx", new(["data.status"])),
+        ];
+
+    private static CouchDbIndexDefinition[] GisMtRequestsIndexSchema() =>
+        [
+            new("request-created-at-idx", new(["data.createdAt"])),
+            new("request-completed-created-at-idx", new(["data.completed", "data.createdAt"])),
+            new("request-inn-created-at-idx", new(["data.organizationId", "data.createdAt"])),
+            new("request-inn-completed-created-at-idx", new(["data.organizationId", "data.completed", "data.createdAt"])),
+            new("request-method-created-at-idx", new(["data.method", "data.createdAt"])),
+            new("request-inn-method-created-at-idx", new(["data.organizationId", "data.method", "data.createdAt"])),
+            new("request-method-completed-created-at-idx", new(["data.method", "data.completed", "data.createdAt"])),
+            new("request-inn-method-completed-created-at-idx", new(["data.organizationId", "data.method", "data.completed", "data.createdAt"])),
         ];
 }

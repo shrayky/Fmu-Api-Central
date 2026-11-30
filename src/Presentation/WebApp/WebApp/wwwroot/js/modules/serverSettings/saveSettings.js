@@ -28,6 +28,12 @@ export function buildConfigurationUpdaters(values) {
     return {
         serverSettings: _ => ({
             apiIpPort: parseInt(values.apiIpPort),
+            productGroupsIntervalMinutes: parseInt(values.productGroupsIntervalMinutes) || 60,
+            gisMtRequestRetentionDays: parseInt(values.gisMtRequestRetentionDays) || 1,
+            gisMtFailedRequestRetentionDays: parseInt(values.gisMtFailedRequestRetentionDays) || 7,
+            gisMtReceiptLines: parseInt(values.gisMtReceiptLines) || 10000,
+            gisMtTrueApiTimeoutSeconds: parseInt(values.gisMtTrueApiTimeoutSeconds) || 180,
+            gisMtTokenTimeoutSeconds: parseInt(values.gisMtTokenTimeoutSeconds) || 30,
             publicAddress: String(values.publicAddress || "").trim(),
             corsOrigins: lines(values.corsOrigins),
             trustedProxies: lines(values.trustedProxies)

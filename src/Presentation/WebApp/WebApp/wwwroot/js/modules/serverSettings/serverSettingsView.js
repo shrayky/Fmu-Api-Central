@@ -2,6 +2,7 @@ import { loadConfiguration, saveConfigurationSections } from "../../services/Con
 import { setVetisMenuVisible } from "../../services/VetisMenuService.js";
 import { setEtrnMenuVisible } from "../../services/EtrnMenuService.js";
 import { createServerTab, serverSettingsFormId } from "./serverTab.js";
+import { createGisMtTab, gisMtSettingsFormId } from "./gisMtTab.js";
 import { createVetisTab, vetisSettingsFormId } from "./vetisTab.js";
 import { createEtrnTab, etrnSettingsFormId } from "./etrnTab.js";
 import { createDadataTab, dadataSettingsFormId } from "./dadataTab.js";
@@ -18,6 +19,12 @@ const fieldNames = [
     "isEnabled",
     "logDepth",
     "logLevel",
+    "productGroupsIntervalMinutes",
+    "gisMtRequestRetentionDays",
+    "gisMtFailedRequestRetentionDays",
+    "gisMtReceiptLines",
+    "gisMtTrueApiTimeoutSeconds",
+    "gisMtTokenTimeoutSeconds",
     "vetisEnable",
     "vetisEndpoint",
     "vetisIncomingInterval",
@@ -36,9 +43,9 @@ const fieldNames = [
     "dadataSecret",
 ];
 
-const formIds = [serverSettingsFormId, vetisSettingsFormId, etrnSettingsFormId, dadataSettingsFormId];
+const formIds = [serverSettingsFormId, gisMtSettingsFormId, vetisSettingsFormId, etrnSettingsFormId, dadataSettingsFormId];
 
-export function createServerSettingsRows(serverTab, vetisTab, etrnTab, dadataTab, onSave) {
+export function createServerSettingsRows(serverTab, gisMtTab, vetisTab, etrnTab, dadataTab, onSave) {
     return [
         {
             cols: [
@@ -55,7 +62,7 @@ export function createServerSettingsRows(serverTab, vetisTab, etrnTab, dadataTab
         {
             view: "tabview",
             id: "serverSettingsTabView",
-            cells: [serverTab, vetisTab, etrnTab, dadataTab]
+            cells: [serverTab, vetisTab, etrnTab, gisMtTab, dadataTab]
         }
     ];
 }
@@ -106,6 +113,7 @@ class SettingsView {
 
         const mapped = mapServerSettings(requestResult.value.Content);
         this.server = mapped.server;
+        this.gisMt = mapped.server;
         this.vetis = mapped.vetis;
         this.etrn = mapped.etrn;
         this.dadata = mapped.dadata;
@@ -119,6 +127,7 @@ class SettingsView {
             id: this.id,
             rows: createServerSettingsRows(
                 createServerTab(this.server),
+                createGisMtTab(this.gisMt),
                 createVetisTab(this.vetis),
                 createEtrnTab(this.etrn),
                 createDadataTab(this.dadata),

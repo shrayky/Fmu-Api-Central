@@ -313,6 +313,7 @@ test("кнопка сохранения стоит над вкладками с�
     const { createServerSettingsRows } = await import("../../Presentation/WebApp/WebApp/wwwroot/js/modules/serverSettings/serverSettingsView.js");
     const rows = createServerSettingsRows(
         { header: "Настройки сервера", body: {} },
+        { header: "ГИС МТ", body: {} },
         { header: "Ветис", body: {} },
         { header: "ЭТрН", body: {} },
         { header: "Прочие интеграции", body: {} }
@@ -323,7 +324,7 @@ test("кнопка сохранения стоит над вкладками с�
     assert.equal(rows[1].view, "tabview");
     assert.deepEqual(
         rows[1].cells.map((cell) => cell.header),
-        ["Настройки сервера", "Ветис", "ЭТрН", "Прочие интеграции"]
+        ["Настройки сервера", "Ветис", "ЭТрН", "ГИС МТ", "Прочие интеграции"]
     );
 });
 
@@ -332,6 +333,7 @@ test("кнопка сохранения вызывает переданный о
     let called = false;
     const rows = createServerSettingsRows(
         { header: "Настройки сервера", body: {} },
+        { header: "ГИС МТ", body: {} },
         { header: "Ветис", body: {} },
         { header: "ЭТрН", body: {} },
         { header: "Прочие интеграции", body: {} },
@@ -341,6 +343,24 @@ test("кнопка сохранения вызывает переданный о
     rows[0].cols[0].click();
 
     assert.equal(called, true);
+});
+
+test("настройки ГИС МТ живут на своей вкладке", async () => {
+    const { createGisMtTab } = await import("../../Presentation/WebApp/WebApp/wwwroot/js/modules/serverSettings/gisMtTab.js");
+    const tab = createGisMtTab({});
+
+    assert.equal(tab.header, "ГИС МТ");
+    assert.deepEqual(
+        tab.body.elements.filter((element) => element.name).map((element) => [element.name, element.value]),
+        [
+            ["productGroupsIntervalMinutes", 60],
+            ["gisMtRequestRetentionDays", 1],
+            ["gisMtFailedRequestRetentionDays", 7],
+            ["gisMtReceiptLines", 10000],
+            ["gisMtTrueApiTimeoutSeconds", 180],
+            ["gisMtTokenTimeoutSeconds", 30],
+        ]
+    );
 });
 
 test("сохранение раскладывает значения по секциям конфигурации", async () => {
@@ -372,6 +392,12 @@ test("сохранение раскладывает значения по сек
 
     assert.deepEqual(updaters.serverSettings({}), {
         apiIpPort: 2580,
+        productGroupsIntervalMinutes: 60,
+        gisMtRequestRetentionDays: 1,
+        gisMtFailedRequestRetentionDays: 7,
+        gisMtReceiptLines: 10000,
+        gisMtTrueApiTimeoutSeconds: 180,
+        gisMtTokenTimeoutSeconds: 30,
         publicAddress: "https://central.example",
         corsOrigins: ["https://a", "https://b"],
         trustedProxies: ["10.0.0.2"],

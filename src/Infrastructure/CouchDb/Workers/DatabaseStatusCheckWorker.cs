@@ -1,4 +1,4 @@
-﻿using CouchDb.DatabaseScheme;
+using CouchDb.DatabaseScheme;
 using CouchDb.Interfaces;
 using Domain.AppState.Interfaces;
 using Domain.Configuration.Interfaces;
@@ -37,23 +37,32 @@ namespace CouchDb.Workers
             {
                 await Task.Delay(_checkInterval, stoppingToken);
 
-                var appConfig = await _parametersService.Current();
-                var databaseConfig = appConfig.DatabaseConnection;
-
-                await CheckCouchOnlineState(databaseConfig, stoppingToken);
-
-                if (_applicationState.DbState())
+                try
                 {
-                    if (needToEnsureDatabaseExist)
-                        needToEnsureDatabaseExist = !await EnsureDatabasesExists(databaseConfig, stoppingToken);
+                    var appConfig = await _parametersService.Current();
+                    var databaseConfig = appConfig.DatabaseConnection;
 
-                    if (needToEnsureDatabaseIndex)
-                        needToEnsureDatabaseIndex = !await EnsureDatabaseIndexes(databaseConfig, stoppingToken);
+                    await CheckCouchOnlineState(databaseConfig, stoppingToken);
 
-                    if (needToEnsureDefaultUser)
-                        needToEnsureDefaultUser = !await EnsureDefaultUserExists(stoppingToken);
+                    if (_applicationState.DbState())
+                    {
+                        if (needToEnsureDatabaseExist)
+                            needToEnsureDatabaseExist = !await EnsureDatabasesExists(databaseConfig, stoppingToken);
 
-                    await EnsureCouchDbSettings(databaseConfig, stoppingToken);
+                        if (needToEnsureDatabaseIndex)
+                            needToEnsureDatabaseIndex = !await EnsureDatabaseIndexes(databaseConfig, stoppingToken);
+
+                        if (needToEnsureDefaultUser)
+                            needToEnsureDefaultUser = !await EnsureDefaultUserExists(stoppingToken);
+
+                        await EnsureCouchDbSettings(databaseConfig, stoppingToken);
+                    }
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    // Сторож БД обязан пережить сбой проверки: иначе хост останавливается и некому
+                    // заметить, что база вернулась.
+                    _logger.LogError(ex, "Ошибка проверки состояния базы данных");
                 }
             }
         }

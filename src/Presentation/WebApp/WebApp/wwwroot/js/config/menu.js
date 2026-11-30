@@ -14,6 +14,12 @@ export const MENU_ITEMS = {
         value: "Отклонения ЧЗ",
         icon: "mdi mdi-frame-exclamation"
     },
+    GIS_MT: {
+        id: "gisMtSettings",
+        value: "ГИС МТ",
+        icon: "mdi mdi-honest-sign",
+        requiresGisMt: true
+    },
     VETIS: {
         id: "vetis",
         value: "Ветис",
@@ -40,11 +46,6 @@ export const MENU_ITEMS = {
         id: "organizations",
         value: "Организации",
         icon: "mdi mdi-domain"
-    },
-    GIS_MT: {
-        id: "gisMtSettings",
-        value: "ГИС МТ",
-        icon: "mdi mdi-honest-sign"
     },
     TELEGRAM_BOT_SETTINGS: {
         id: "telegramBotSettings",

@@ -1,9 +1,19 @@
 import { etrnStatusLabel } from '../../utils/etrnFormat.js';
 import { salePointFilterOptions } from '../../utils/salePointFormat.js';
+import {
+    ALL_FILTER_VALUE,
+    fillDependentSelect,
+    fillOrganizationSelect,
+    filterValue,
+    organizationOptions
+} from '../../utils/organizationFilter.js';
 
-const ALL = "__all__";
 const STATUSES = ["Waiting", "Sending", "Accepted", "Rejected", "Closed", "Foreign"];
 
+/**
+ * Отбор журналов ЭТрН: организация, её подключения и торговые точки, статус, номер и поставщик.
+ * Шапка одна на входящие документы и журнал запросов, поэтому набор полей задаётся флагами.
+ */
 export class EtrnFilterBar {
     constructor({ prefix, organizations, withStatus, withJournalSearch, withSalePoint, onChange }) {
         this.organizations = organizations || [];
@@ -28,8 +38,8 @@ export class EtrnFilterBar {
                 view: "richselect",
                 id: this.ids.organization,
                 width: 320,
-                value: ALL,
-                options: this._organizationOptions(),
+                value: ALL_FILTER_VALUE,
+                options: organizationOptions(this.organizations),
                 on: { onChange: (organizationId) => this._organizationChanged(organizationId) },
             },
         ];
@@ -39,9 +49,9 @@ export class EtrnFilterBar {
                 view: "richselect",
                 id: this.ids.salePoint,
                 width: 240,
-                value: ALL,
+                value: ALL_FILTER_VALUE,
                 disabled: true,
-                options: [{ id: ALL, value: "Все точки" }],
+                options: [{ id: ALL_FILTER_VALUE, value: "Все точки" }],
                 on: { onChange: () => this.onChange() },
             });
         }
@@ -50,9 +60,9 @@ export class EtrnFilterBar {
             view: "richselect",
             id: this.ids.connection,
             width: 320,
-            value: ALL,
+            value: ALL_FILTER_VALUE,
             disabled: true,
-            options: [{ id: ALL, value: "Все подключения" }],
+            options: [{ id: ALL_FILTER_VALUE, value: "Все подключения" }],
             on: { onChange: () => this.onChange() },
         });
 
@@ -62,7 +72,7 @@ export class EtrnFilterBar {
                 id: this.ids.status,
                 width: 200,
                 value: "Waiting",
-                options: [{ id: ALL, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: etrnStatusLabel({ status }) }))],
+                options: [{ id: ALL_FILTER_VALUE, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: etrnStatusLabel({ status }) }))],
                 on: { onChange: () => this.onChange() },
             });
         }
@@ -99,24 +109,19 @@ export class EtrnFilterBar {
     }
 
     values() {
-        const pick = (id) => {
-            const value = $$(id)?.getValue();
-            return !value || value === ALL ? "" : value;
-        };
-
         const values = {
-            organizationId: pick(this.ids.organization),
-            connectionId: pick(this.ids.connection),
+            organizationId: filterValue(this.ids.organization),
+            connectionId: filterValue(this.ids.connection),
         };
 
         if (this.withSalePoint) {
-            const salePoint = pick(this.ids.salePoint);
+            const salePoint = filterValue(this.ids.salePoint);
             if (salePoint)
                 values.salePoint = salePoint;
         }
 
         if (this.withStatus) {
-            values.status = pick(this.ids.status);
+            values.status = filterValue(this.ids.status);
         }
 
         if (this.withJournalSearch) {
@@ -133,81 +138,41 @@ export class EtrnFilterBar {
 
     apply(organizations) {
         this.organizations = organizations || [];
-        const organization = $$(this.ids.organization);
-        if (!organization) {
+        if (!$$(this.ids.organization)) {
             return;
         }
 
-        const selected = organization.getValue();
         const connection = $$(this.ids.connection)?.getValue();
         const salePoint = $$(this.ids.salePoint)?.getValue();
-        organization.blockEvent();
-        organization.define("options", this._organizationOptions());
-        organization.refresh();
-        const next = this.organizations.some((item) => item.id === selected) ? selected : ALL;
-        organization.setValue(next);
-        organization.unblockEvent();
-        this._showConnections(next, connection);
-        this._showSalePoints(next, salePoint);
-    }
-
-    _organizationOptions() {
-        return [
-            { id: ALL, value: "Все организации" },
-            ...this.organizations.map((item) => ({ id: item.id, value: item.name })),
-        ];
+        const selected = fillOrganizationSelect(this.ids.organization, this.organizations);
+        this._showConnections(selected?.id ?? ALL_FILTER_VALUE, connection);
+        this._showSalePoints(selected?.id ?? ALL_FILTER_VALUE, salePoint);
     }
 
     _organizationChanged(organizationId) {
-        this._showConnections(organizationId, ALL);
-        this._showSalePoints(organizationId, ALL);
+        this._showConnections(organizationId, ALL_FILTER_VALUE);
+        this._showSalePoints(organizationId, ALL_FILTER_VALUE);
         this.onChange();
     }
 
     _showSalePoints(organizationId, keepSalePointId) {
-        const control = $$(this.ids.salePoint);
-        if (!control) {
-            return;
-        }
-
         const organization = this.organizations.find((item) => item.id === organizationId);
-        const options = salePointFilterOptions(organization?.salePoints)
-            .map((item) => ({ id: item.id || ALL, value: item.value }));
+        const options = [
+            { id: ALL_FILTER_VALUE, value: "Все точки" },
+            ...salePointFilterOptions(organization?.salePoints)
+                .map((item) => ({ id: item.id || ALL_FILTER_VALUE, value: item.value })),
+        ];
 
-        control.blockEvent();
-        control.define("options", options);
-        control.refresh();
-        const keep = options.some((item) => item.id === keepSalePointId) ? keepSalePointId : ALL;
-        control.setValue(keep);
-        control.unblockEvent();
-        if (organization)
-            control.enable();
-        else
-            control.disable();
+        fillDependentSelect(this.ids.salePoint, options, { keep: keepSalePointId, enabled: !!organization });
     }
 
     _showConnections(organizationId, keepConnectionId) {
-        const control = $$(this.ids.connection);
-        if (!control) {
-            return;
-        }
-
         const organization = this.organizations.find((item) => item.id === organizationId);
-        const connections = organization?.connections ?? [];
         const options = [
-            { id: ALL, value: "Все подключения" },
-            ...connections.map((item) => ({ id: item.id, value: item.name })),
+            { id: ALL_FILTER_VALUE, value: "Все подключения" },
+            ...(organization?.connections ?? []).map((item) => ({ id: item.id, value: item.name })),
         ];
 
-        control.blockEvent();
-        control.define("options", options);
-        control.refresh();
-        const keep = options.some((item) => item.id === keepConnectionId) ? keepConnectionId : ALL;
-        control.setValue(keep);
-        control.unblockEvent();
-        if (organization)
-            control.enable();
-        else
-            control.disable();
+        fillDependentSelect(this.ids.connection, options, { keep: keepConnectionId, enabled: !!organization });
     }
 }

@@ -75,7 +75,6 @@ public static class DatabaseRegistrationExtensions
         services.AddScoped<ISoftwareUpdatesRepository, SoftwareUpdateFilesRepository>();
         services.AddScoped<IMarksCheckStatisticRepository, MarkCheckStatisticsRepository>();
         services.AddScoped<IGisMtDocumentRepository, GisMtDocumentRepository>();
-        services.AddScoped<IGisMtMarkRepository, GisMtMarkRepository>();
         services.AddScoped<IAlertTemplateRepository, AlertTemplateRepository>();
         services.AddScoped<ICrptViolationsRepository, CrptViolationsRepository>();
         services.AddScoped<IVetisIncomingRepository, VetisIncomingRepository>();
@@ -83,6 +82,9 @@ public static class DatabaseRegistrationExtensions
         services.AddScoped<IEtrnIncomingRepository, EtrnIncomingRepository>();
         services.AddScoped<IEtrnSyncStateRepository, EtrnSyncStateRepository>();
         services.AddScoped<IEtrnRequestRepository, EtrnRequestRepository>();
+        services.AddScoped<IGisMtLegacyMarkSource, GisMtLegacyMarkSource>();
+        services.AddScoped<IGisMtReceiptRepository, GisMtReceiptRepository>();
+        services.AddScoped<IGisMtRequestRepository, GisMtRequestRepository>();
 
         services.AddHttpClient("CouchDbState", client =>
         {

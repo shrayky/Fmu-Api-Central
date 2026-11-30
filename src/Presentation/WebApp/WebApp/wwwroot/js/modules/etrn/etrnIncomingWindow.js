@@ -1,7 +1,7 @@
 import etrnService from '../../services/etrnService.js';
 import { etrnOperatorLabel, etrnStatusLabel, formatIsoMoment } from '../../utils/etrnFormat.js';
 import { incomingWindowClosable } from '../../utils/vetisFormat.js';
-import { infoTemplate, openVetisWindow } from '../vetis/vetisWindow.js';
+import { hideStage, infoTemplate, openVetisWindow, showStage } from '../vetis/vetisWindow.js';
 import { salePointBar } from '../organization/salePointPicker.js';
 
 const WINDOW_ID = "etrnIncomingWindow";
@@ -443,23 +443,6 @@ function infoLines(document) {
         ["Статус", etrnStatusLabel(document)],
         ["Ошибка", document.lastError],
     ];
-}
-
-function showStage(dialog, text) {
-    const host = dialog.getNode();
-    let stage = host.querySelector(".vetis-quench-stage");
-    if (!stage) {
-        stage = window.document.createElement("div");
-        stage.className = "vetis-quench-stage";
-        stage.innerHTML = "<div class='vetis-quench-card'><span class='vetis-quench-spin'></span><div class='vetis-quench-text'></div></div>";
-        host.appendChild(stage);
-    }
-
-    stage.querySelector(".vetis-quench-text").textContent = text;
-}
-
-function hideStage(dialog) {
-    dialog?.getNode()?.querySelector(".vetis-quench-stage")?.remove();
 }
 
 function errorText(raw) {

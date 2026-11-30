@@ -26,7 +26,16 @@ public class LegacyAgentApiDisableWorker : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             await Task.Delay(CheckInterval, stoppingToken);
-            await TryDisable(stoppingToken);
+
+            try
+            {
+                await TryDisable(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                // Проверка идёт по расписанию раз в час: сбой одной попытки не должен останавливать хост.
+                _logger.LogError(ex, "Не удалось отключить устаревший API узлов");
+            }
         }
     }
 

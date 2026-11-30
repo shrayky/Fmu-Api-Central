@@ -4,7 +4,7 @@ import { positiveSetting, quenchWindow } from "../../utils/vetisFormat.js";
 import { loadConfiguration } from "../../services/ConfigurationService.js";
 import organizationService from "../../services/organizationService.js";
 import { etrnTabState, organizationTabCells } from "./organizationEtrnAccess.js";
-import { markingBody } from "./organizationMarkingTab.js";
+import { markingBody, gisMtSettings } from "./organizationMarkingTab.js";
 import { setVetisFieldsEnabled, vetisBody, vetisSettings } from "./organizationVetisTab.js";
 import { closeLetter, showEnterprises } from "./organizationVetisEnterprises.js";
 import { etrnBody, etrnConnectionsFromTable, loadEtrnErrors, showEtrnConnections } from "./organizationEtrnTab.js";
@@ -27,12 +27,19 @@ class OrganizationElementView {
             DigitalSignature: "Сертификат ЭЦП",
             signPassword: "Пароль от ЭЦП",
             LoadToken: "Получить токен",
-            trueApiSection: "True API",
+            connectionTab: "Подключение",
+            enterprisesTab: "Товарные группы",
             cryptoProHint: "Сертификат загружается на вкладке «Сервис». Здесь выбирается уже загруженный.",
-            gisMtTab: "Подключенные группы",
             gisMtGroupCode: "Код",
             gisMtGroupName: "Название",
-            gisMtGroupTitle: "Название группы",
+            gisMtLoadDocuments: "Загружать УПД",
+            gisMtAutoWriteOff: "Автоматическое списание просроченных",
+            gisMtSendWriteOff: "Отправлять списание в ГИС МТ",
+            gisMtWriteOffTime: "Время списания",
+            gisMtStockLoadTime: "Время загрузки остатков",
+            gisMtDocumentsPollInterval: "Интервал опроса УПД (минуты)",
+            gisMtDocumentsSyncDays: "Глубина УПД (дней)",
+            gisMtMarkRetentionDays: "Срок хранения невалидных марок (дней)",
             markingTab: "Маркировка",
             vetisTab: "Ветис",
             etrnTab: "ЭТрН",
@@ -120,15 +127,22 @@ class OrganizationElementView {
             enable: "TrueApiIntegrationEnable",
             digitalSignature: "TrueApiIntegrationDigitalSignature",
             password: "TrueApiIntegrationPassword",
-            trueApiSection: "organizationTrueApiSection",
             loadToken: "loadTrueApiToken",
             trueApiTokenStatus: "organizationTrueApiTokenStatus",
             saveButton: "organizationSaveButton",
             cancelButton: "organizationCancelButton",
             tabs: "organizationTabs",
             trueApiTab: "organizationTrueApiTab",
-            gisMtTab: "organizationGisMtTab",
+            markingTabs: "organizationMarkingTabs",
             gisMtGroupsTable: "organizationGisMtGroupsTable",
+            gisMtAutoWriteOff: "organizationGisMtAutoWriteOff",
+            gisMtLoadDocuments: "organizationGisMtLoadDocuments",
+            gisMtSendWriteOff: "organizationGisMtSendWriteOff",
+            gisMtWriteOffTime: "organizationGisMtWriteOffTime",
+            gisMtStockLoadTime: "organizationGisMtStockLoadTime",
+            gisMtDocumentsPollInterval: "organizationGisMtDocumentsPollInterval",
+            gisMtDocumentsSyncDays: "organizationGisMtDocumentsSyncDays",
+            gisMtMarkRetentionDays: "organizationGisMtMarkRetentionDays",
             vetisEnterprises: "organizationVetisEnterprises",
             vetisIncomingFrom: "vetisIncomingFrom",
             vetisLetterWindow: "vetisLetterWindow",
@@ -187,6 +201,7 @@ class OrganizationElementView {
         const trueApi = editedData.trueApiIntegrationSettings || {};
         const groups = editedData.gisMtProductGroups || [];
         const vetis = editedData.vetisSettings || {};
+        const gisMt = editedData.gisMtSettings || {};
         this._loadedVetis = editedData.vetisSettings || null;
         this._loadedEtrn = editedData.etrnConnections || [];
         this._loadedSalePoints = editedData.salePoints || [];
@@ -214,6 +229,7 @@ class OrganizationElementView {
                     closeLetter(this);
                     closeSalePointWindow(this);
                     closeImportWindow(this);
+                    this._setOrganizationHotkeys(false);
                     if (onClose) {
                         onClose();
                     }
@@ -248,12 +264,13 @@ class OrganizationElementView {
                     this._tabs(groups, vetis, windowHeight, vetisOn, trueApi, {
                         received: !!editedData.trueApiTokenReceived,
                         expired: editedData.trueApiTokenExpired || null
-                    }, etrnOn),
+                    }, etrnOn, gisMt),
                     this._createButtons(onSuccess, onClose)
                 ]
             }
         }).show();
 
+        this._setOrganizationHotkeys(true);
         this._setEtrnTabEnabled("");
         await this._loadCertificates(trueApi.digitalSignature || "");
         this._setEtrnTabEnabled($$(this.NAMES.digitalSignature)?.getValue());
@@ -362,14 +379,14 @@ class OrganizationElementView {
         return Math.max(this.SIZES.minTabview, windowHeight - this.SIZES.tabviewChrome);
     }
 
-    _tabs(groups, vetis, windowHeight, vetisOn = true, trueApi = {}, token = {}, etrnOn = true) {
+    _tabs(groups, vetis, windowHeight, vetisOn = true, trueApi = {}, token = {}, etrnOn = true, gisMt = {}) {
         return {
             view: "tabview",
             id: this.NAMES.tabs,
             height: this._tabviewHeight(windowHeight),
             cells: organizationTabCells(
                 { header: this.LABELS.salePointsTab, body: salePointsBody(this) },
-                { header: this.LABELS.markingTab, body: markingBody(this, groups, trueApi, token) },
+                { header: this.LABELS.markingTab, body: markingBody(this, groups, trueApi, token, gisMt) },
                 { header: this.LABELS.vetisTab, body: vetisOn ? vetisBody(this, vetis) : {} },
                 { header: this.LABELS.etrnTab, body: etrnOn ? etrnBody(this) : {} },
                 vetisOn,
@@ -378,13 +395,35 @@ class OrganizationElementView {
         };
     }
 
+    /**
+     * Esc и Alt+Enter регистрируются в UIManager вручную: define("hotkey", "") обработчик
+     * не снимает, и открытое окно торговой точки не могло забрать клавиши у карточки.
+     */
     _setOrganizationHotkeys(enabled) {
-        const save = $$(this.NAMES.saveButton);
-        const cancel = $$(this.NAMES.cancelButton);
-        if (save)
-            save.define("hotkey", enabled ? "alt+enter" : "");
-        if (cancel)
-            cancel.define("hotkey", enabled ? "esc" : "");
+        if (this._organizationHotkeys) {
+            this._organizationHotkeys.forEach(({ key, handler }) => webix.UIManager.removeHotKey(key, handler));
+            this._organizationHotkeys = null;
+        }
+
+        if (!enabled)
+            return;
+
+        this._organizationHotkeys = [
+            { key: "esc", handler: () => this._clickHotkeyButton(this.NAMES.cancelButton) },
+            { key: "alt+enter", handler: () => this._clickHotkeyButton(this.NAMES.saveButton) }
+        ];
+        this._organizationHotkeys.forEach(({ key, handler }) => webix.UIManager.addHotKey(key, handler));
+    }
+
+    _clickHotkeyButton(id) {
+        const windowView = $$(this.NAMES.windowId);
+        if (!windowView?.isVisible())
+            return;
+
+        const button = $$(id);
+        // Пока идёт сохранение, форма выключена: второй Alt+Enter не должен отправить её ещё раз.
+        if (button?.isEnabled() && typeof button.config?.click === "function")
+            button.config.click();
     }
 
     _createButtons(onSuccess, onClose) {
@@ -396,16 +435,14 @@ class OrganizationElementView {
                     id: this.NAMES.saveButton,
                     value: this.LABELS.createButton,
                     width: 200,
-                    click: () => this._send(onSuccess),
-                    hotkey: "alt+enter"
+                    click: () => this._send(onSuccess)
                 },
                 {
                     view: "button",
                     id: this.NAMES.cancelButton,
                     value: this.LABELS.cancelButton,
                     width: 200,
-                    click: () => $$(this.NAMES.windowId).close(),
-                    hotkey: "esc"
+                    click: () => $$(this.NAMES.windowId).close()
                 },
                 {}
             ]
@@ -423,6 +460,7 @@ class OrganizationElementView {
                 digitalSignature: $$(this.NAMES.digitalSignature).getValue()
             },
             etrnConnections: etrnConnectionsFromTable(this),
+            gisMtSettings: gisMtSettings(this),
             salePoints: $$(this.NAMES.salePointsTable)
                 ? salePointsFromTable(this)
                 : this._loadedSalePoints

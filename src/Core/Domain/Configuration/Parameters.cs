@@ -25,9 +25,6 @@ public class Parameters
     [JsonPropertyName("softwareUpdateSettings")]
     public SoftwareUpdateSettings SoftwareUpdateSettings { get; set; } = new();
 
-    [JsonPropertyName("gisMtSettings")]
-    public GisMtSettings GisMtSettings { get; set; } = new();
-
     [JsonPropertyName("vetisSettings")]
     public VetisSettings VetisSettings { get; set; } = new();
 

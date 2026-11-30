@@ -1,32 +1,50 @@
-/** Код 0 и тексты HttpClient — нет ответа сервиса, не статус ЧЗ. */
-const NO_CONNECTION = /cancelled|canceled|connection|timeout|нет связи|недоступен/i;
-
+/**
+ * Статус ГИС МТ в списке организаций. В колонке — HTTP-код ответа, расшифровка (путь запроса и причина
+ * отказа) — во всплывающей подсказке. Код 0 у включённой интеграции — сбой прохода: настоящий код ответа
+ * лежит в описании строкой «путь вернул 500», а если ответа не было вовсе, остаётся 0.
+ * Прочерк остаётся, только когда статуса нет или интеграция выключена.
+ */
 export function formatGisMtStatus(obj, emptyLabel = "—") {
     const status = obj?.gisMtLastStatus || {};
     const code = status.code;
+    const description = String(status.description || "").trim();
+
     if (code === null || code === undefined || code === "") {
         return emptyLabel;
     }
 
-    if (!obj?.trueApiEnabled || isNoConnection(code, status.description)) {
+    if (!obj?.trueApiEnabled) {
         return emptyLabel;
     }
 
-    const numeric = Number(code);
-    const ok = numeric >= 200 && numeric < 300;
-    const description = ok ? "" : (status.description || "");
-    const text = `${code} ${description}`.trim()
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-    const color = ok ? "" : "color:#E74C3C;";
-    return `<span style="${color}">${text}</span>`;
-}
-
-function isNoConnection(code, description) {
-    if (Number(code) === 0) {
-        return true;
+    // Код 0 без описания показывать нечего: это пустой статус, а не ответ Честного знака.
+    if (Number(code) === 0 && description.length === 0) {
+        return emptyLabel;
     }
 
-    return NO_CONNECTION.test(String(description || ""));
+    const stored = Number(code);
+    const known = Number.isFinite(stored);
+    const httpCode = known && stored === 0 ? codeFromDescription(description) ?? stored : code;
+
+    const ok = known && stored >= 200 && stored < 300;
+    const color = ok ? "" : "color:#E74C3C;";
+    const title = description.length > 0 ? ` title="${escapeHtml(description)}"` : "";
+    const hint = title ? "cursor:help;" : "";
+
+    return `<span style="${color}${hint}"${title}>${escapeHtml(String(httpCode))}</span>`;
+}
+
+/** Код ответа из текста отказа: «путь вернул 500» или «путь вернул код ошибки 401». */
+function codeFromDescription(description) {
+    const match = /вернул(?:\s+код\s+ошибки)?\s+(\d{3})(?!\d)/i.exec(description);
+    return match ? Number(match[1]) : null;
+}
+
+function escapeHtml(value) {
+    return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }

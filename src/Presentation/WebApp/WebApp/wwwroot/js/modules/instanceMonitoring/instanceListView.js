@@ -6,6 +6,10 @@ import instanceFilterView from './instanceFilterView.js';
 import { pollingManager } from '../../services/PollingManager.js';
 import { formatInstanceName } from '../../utils/formatInstanceName.js';
 import { estimateInstanceRowHeight } from '../../utils/estimateInstanceRowHeight.js';
+import { dateTime } from '../gisMt/gisMtFormat.js';
+import { openReport } from '../reports/reportWindow.js';
+import { listReportHeader } from '../reports/reportText.js';
+import { instanceReportColumns, instanceReportRows } from './instanceReport.js';
 
 const style = document.createElement('style');
 
@@ -75,8 +79,7 @@ class InstanceListView {
             autoRefresh: "Автообновление",
             refreshInterval: "Интервал (сек)",
             hostAddress: "Web-адрес Fmu-Api",
-            printInstancesList: "Печать списка инстансов",
-            exportToCsv: "Экспорт списка в csv",
+            instancesReport: "Список инстансов",
             filter: "Фильтр",
             filterActive: "Фильтр *",
             filterSummaryPrefix: "Установлены фильтры:",
@@ -260,8 +263,7 @@ class InstanceListView {
                             id: "reports",
                             value: "Отчеты",
                             submenu: [
-                                { id: "reports:print", value: this.LABELS.printInstancesList },
-                                { id: "reports:csv", value: this.LABELS.exportToCsv },
+                                { id: "reports:list", value: this.LABELS.instancesReport },
                             ]
                         },
                         {
@@ -275,13 +277,8 @@ class InstanceListView {
                     ],
                     on: {
                         onMenuItemClick: (id) => {
-                            if (id === "reports:print") {
-                                this._printInstances();
-                                return;
-                            }
-
-                            if (id === "reports:csv") {
-                                this._exportInstancesCsv();
+                            if (id === "reports:list") {
+                                this._openInstancesReport();
                                 return;
                             }
 
@@ -1431,57 +1428,24 @@ class InstanceListView {
         }
     }
 
-    _getSortedInstancesForExport() {
+    _openInstancesReport() {
         const table = $$(this.NAMES.dataTable);
-        const rows = table.serialize();
+        const rows = instanceReportRows(table ? table.serialize() : []);
+        const title = this.LABELS.instancesReport;
 
-        const mapped = rows.map(x => ({
-            name: x.name,
-            token: x.id,
-            address: x.address,
-        }));
-
-        return mapped.sort((a, b) =>
-            a.name.localeCompare(b.name, "ru", { sensitivity: "base" })
-        );
-    }
-
-    _printInstances() {
-        const table = $$(this.NAMES.dataTable);
-        table.showColumn(this.NAMES.id);
-        table.hideColumn(this.NAMES.instanceUpdatedAt);
-
-        webix.toPDF(table, { autowidth: true, filterHTML: true });
-
-        table.hideColumn(this.NAMES.id);
-        table.showColumn(this.NAMES.instanceUpdatedAt);
-    }
-
-    _exportInstancesCsv() {
-        const data = this._getSortedInstancesForExport();
-
-        const exportId = "instancesExportTable";
-        if ($$(exportId)) {
-            $$(exportId).destructor();
-        }
-
-        webix.ui({
-            view: "datatable",
-            id: exportId,
-            data,
-            columns: [
-                { id: "name", header: "Название" },
-                { id: "token", header: "Токен" },
-                { id: "address", header: "Адрес" }
-            ]
+        openReport({
+            title,
+            headerLines: listReportHeader(
+                title,
+                dateTime(new Date()),
+                this._buildFilterSummaryText(),
+                this.pageNumber,
+                rows.length,
+                this.lastTotalCount),
+            columns: instanceReportColumns(this.LABELS),
+            rows,
+            filename: "instances"
         });
-
-        webix.toCSV($$(exportId), {
-            filename: "instances",
-            name: "Инстансы"
-        });
-
-        $$(exportId).destructor();
     }
 }
 

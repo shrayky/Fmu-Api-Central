@@ -9,6 +9,7 @@ using Domain.Entitys.Organization;
 using Domain.Entitys.AlertTemplates;
 using Domain.Entitys.SettingsSchema;
 using Domain.Entitys.CrptViolations;
+using Domain.GisMt;
 using Domain.GisMt.Entity;
 using Domain.Entitys.SoftwareUpdateFiles;
 using Domain.Etrn;
@@ -26,7 +27,6 @@ public class Context
     public ICouchDatabase<UniversalDocument<SoftwareUpdateFilesEntity>> SoftwareUpdateFiles { get; }
     public ICouchDatabase<UniversalDocument<MarkCheckStatisticsEntity>> MarkCheckStatistics { get; }
     public ICouchDatabase<UniversalDocument<GisMtDocumentEntity>> GisMtDocuments { get; }
-    public ICouchDatabase<UniversalDocument<GisMtMarkEntity>> GisMtMarks { get; }
     public ICouchDatabase<UniversalDocument<AlertTemplateEntity>> AlertTemplates { get; }
     public ICouchDatabase<UniversalDocument<CrptViolationsDailyEntity>> CrptViolations { get; }
     public ICouchDatabase<UniversalDocument<VetisIncomingDocumentEntity>> VetisIncoming { get; }
@@ -34,6 +34,8 @@ public class Context
     public ICouchDatabase<UniversalDocument<EtrnIncomingDocumentEntity>> EtrnIncoming { get; }
     public ICouchDatabase<UniversalDocument<EtrnSyncState>> EtrnSyncStates { get; }
     public ICouchDatabase<UniversalDocument<EtrnRequestEntity>> EtrnRequests { get; }
+    public ICouchDatabase<UniversalDocument<GisMtReceiptEntity>> GisMtReceipts { get; }
+    public ICouchDatabase<UniversalDocument<GisMtRequestEntity>> GisMtRequests { get; }
 
     public Context(CouchClient client)
     {
@@ -45,7 +47,6 @@ public class Context
         SoftwareUpdateFiles = client.GetDatabase<UniversalDocument<SoftwareUpdateFilesEntity>>(DatabaseNames.SoftwareUpdateFiles);
         MarkCheckStatistics = client.GetDatabase<UniversalDocument<MarkCheckStatisticsEntity>>(DatabaseNames.MarkCheckingStatistic);
         GisMtDocuments = client.GetDatabase<UniversalDocument<GisMtDocumentEntity>>(DatabaseNames.GisMtDocuments);
-        GisMtMarks = client.GetDatabase<UniversalDocument<GisMtMarkEntity>>(DatabaseNames.GisMtMarks);
         AlertTemplates = client.GetDatabase<UniversalDocument<AlertTemplateEntity>>(DatabaseNames.AlertTemplates);
         CrptViolations = client.GetDatabase<UniversalDocument<CrptViolationsDailyEntity>>(DatabaseNames.CrptViolations);
         VetisIncoming = client.GetDatabase<UniversalDocument<VetisIncomingDocumentEntity>>(DatabaseNames.VetisIncoming);
@@ -53,5 +54,7 @@ public class Context
         EtrnIncoming = client.GetDatabase<UniversalDocument<EtrnIncomingDocumentEntity>>(DatabaseNames.EtrnIncoming);
         EtrnSyncStates = client.GetDatabase<UniversalDocument<EtrnSyncState>>(DatabaseNames.EtrnIncoming);
         EtrnRequests = client.GetDatabase<UniversalDocument<EtrnRequestEntity>>(DatabaseNames.EtrnRequests);
+        GisMtReceipts = client.GetDatabase<UniversalDocument<GisMtReceiptEntity>>(DatabaseNames.GisMtReceipts);
+        GisMtRequests = client.GetDatabase<UniversalDocument<GisMtRequestEntity>>(DatabaseNames.GisMtRequests);
     }
 }

@@ -10,6 +10,12 @@ export function mapServerSettings(configuration) {
     return {
         server: {
             apiIpPort: server.apiIpPort,
+            productGroupsIntervalMinutes: server.productGroupsIntervalMinutes ?? 60,
+            gisMtRequestRetentionDays: server.gisMtRequestRetentionDays ?? 1,
+            gisMtFailedRequestRetentionDays: server.gisMtFailedRequestRetentionDays ?? 7,
+            gisMtReceiptLines: server.gisMtReceiptLines ?? 10000,
+            gisMtTrueApiTimeoutSeconds: server.gisMtTrueApiTimeoutSeconds ?? 180,
+            gisMtTokenTimeoutSeconds: server.gisMtTokenTimeoutSeconds ?? 30,
             publicAddress: server.publicAddress || "",
             corsOrigins: (server.corsOrigins || []).join("\n"),
             trustedProxies: (server.trustedProxies || []).join("\n"),

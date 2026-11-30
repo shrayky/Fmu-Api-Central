@@ -9,6 +9,10 @@ import {
     PERIOD_PRESETS,
     PRESET_LABELS,
 } from './markCheckStatisticsPeriodPresets.js';
+import { dateTime } from '../gisMt/gisMtFormat.js';
+import { openReport } from '../reports/reportWindow.js';
+import { listReportHeader } from '../reports/reportText.js';
+import { statisticsReportColumns, statisticsReportRows } from './markCheckStatisticsReport.js';
 
 class MarkCheckStatisticsListView {
     constructor(id) {
@@ -19,6 +23,7 @@ class MarkCheckStatisticsListView {
 
         this.pageSize = formSettings.pageSize;
         this.pageNumber = 1;
+        this.lastTotalCount = 0;
         this.filters = this._loadFilters();
         this.groups = [];
         this.activePreset = this.filters.periodPreset || PERIOD_PRESETS.today;
@@ -39,6 +44,7 @@ class MarkCheckStatisticsListView {
             offlineRate: "% офлайн",
             errorLoad: "Ошибка при загрузке данных",
             printList: "Печать списка",
+            reportTitle: "Статистика проверок марок",
             filter: "Фильтр",
             filterActive: "Фильтр *",
             filterSummaryPrefix: "Установлены фильтры:",
@@ -183,7 +189,7 @@ class MarkCheckStatisticsListView {
                     on: {
                         onMenuItemClick: (id) => {
                             if (id === "reports:print") {
-                                this._printList();
+                                this._openStatisticsReport();
                             }
                         }
                     }
@@ -412,6 +418,7 @@ class MarkCheckStatisticsListView {
                 return;
             }
 
+            this.lastTotalCount = data.totalCount || data.content.length;
             const table = $$(this.NAMES.dataTable);
             const selectedId = table.getSelectedId();
 
@@ -649,9 +656,24 @@ class MarkCheckStatisticsListView {
         return formattedDate;
     }
 
-    _printList() {
+    _openStatisticsReport() {
         const table = $$(this.NAMES.dataTable);
-        webix.toPDF(table, { autowidth: true, filterHTML: true });
+        const rows = statisticsReportRows(table ? table.serialize() : []);
+        const title = this.LABELS.reportTitle;
+
+        openReport({
+            title,
+            headerLines: listReportHeader(
+                title,
+                dateTime(new Date()),
+                this._buildFilterSummaryText(),
+                this.pageNumber,
+                rows.length,
+                this.lastTotalCount),
+            columns: statisticsReportColumns(this.LABELS),
+            rows,
+            filename: "mark-check-statistics"
+        });
     }
 
     _disableHotkeys() {

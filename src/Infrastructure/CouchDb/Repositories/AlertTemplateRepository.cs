@@ -4,6 +4,7 @@ using Domain.Dto.Responces;
 using Domain.Entitys.AlertTemplates;
 using Domain.Entitys.AlertTemplates.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CouchDb.Repositories;
 
@@ -145,13 +146,24 @@ public class AlertTemplateRepository : BaseCouchDbRepository<AlertTemplateEntity
         if (!_appState.DbState())
             return [];
 
-        var appConfig = await _parameters.Current();
-        var queryLimit = appConfig.DatabaseConnection.QueryLimit;
-        var dbDocs = await _database.Take(queryLimit).ToListAsync();
+        try
+        {
+            var appConfig = await _parameters.Current();
+            var queryLimit = appConfig.DatabaseConnection.QueryLimit;
+            var dbDocs = await _database.Take(queryLimit).ToListAsync();
 
-        return dbDocs.Select(doc => doc.Data)
-            .OrderBy(template => template.Name)
-            .ToList();
+            return dbDocs.Select(doc => doc.Data)
+                .OrderBy(template => template.Name)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            // Обрыв связи посреди запроса не бросаем наружу: остальные методы репозитория отдают
+            // Failure, а воркер, получив исключение, останавливает хост. Пустой список — «не прочитали».
+            Logger.LogWarning(ex, "Не удалось прочитать шаблоны оповещений в БД");
+
+            return [];
+        }
     }
 
     public async Task<List<AlertTemplateEntity>> AllEnabled()

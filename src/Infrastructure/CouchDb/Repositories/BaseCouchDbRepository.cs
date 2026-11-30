@@ -1,4 +1,4 @@
-﻿using CouchDb.Dto;
+using CouchDb.Dto;
 using CouchDB.Driver;
 using CouchDB.Driver.Types;
 using CSharpFunctionalExtensions;
@@ -17,6 +17,8 @@ namespace CouchDb.Repositories
         protected readonly ICouchDatabase<UniversalDocument<T>> _database;
         protected readonly IParametersService _parameters;
         protected readonly IApplicationState _appState;
+
+        protected ILogger<T> Logger => _logger;
 
         protected const string DatabaseUnavailable = "БД недоступна сейчас";
 
@@ -177,7 +179,8 @@ namespace CouchDb.Repositories
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Ошибка mango-запроса");
+                // В сообщении тип документа: по логу сразу видно, какой репозиторий не смог выбрать данные.
+                _logger.LogWarning(ex, "Ошибка mango-запроса в {Repository}", typeof(T).Name);
                 return Result.Failure<List<T>>("Ошибка запроса к БД");
             }
         }

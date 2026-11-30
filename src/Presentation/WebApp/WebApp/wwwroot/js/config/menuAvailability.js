@@ -1,9 +1,12 @@
-export function visibleMenuItems(menuItems, vetisEnabled, etrnEnabled = false) {
+export function visibleMenuItems(menuItems, vetisEnabled, etrnEnabled = false, gisMtEnabled = false) {
     return Object.values(menuItems).filter((item) => {
         if (item.requiresVetis && !vetisEnabled)
             return false;
 
         if (item.requiresEtrn && !etrnEnabled)
+            return false;
+
+        if (item.requiresGisMt && !gisMtEnabled)
             return false;
 
         return true;

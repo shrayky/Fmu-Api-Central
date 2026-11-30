@@ -448,3 +448,6 @@ typings/
 .superpowers/
 /deploy
 /.tmp-instances-import
+
+# Локальные DSH-бандлы (в т.ч. ключ доступа YouGile)
+.dsh-bundles/

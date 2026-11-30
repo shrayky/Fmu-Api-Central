@@ -51,7 +51,7 @@ test("включённая ЭТрН оставляет вкладку орган
     assert.deepEqual(cells.map((cell) => cell.header), ["Торговые точки", "Маркировка", "ЭТрН"]);
 });
 
-test("на маркировке блок True API и группы, без сертификата", () => {
+test("на маркировке два таба: подключение и товарные группы", () => {
     const body = markingBody(
         markingView(),
         [{ code: 1, name: "milk", groupName: "Молоко" }],
@@ -59,10 +59,10 @@ test("на маркировке блок True API и группы, без сер
         { received: false }
     );
     const text = JSON.stringify(body);
-    assert.match(text, /True API/);
+    assert.equal(body.rows[0].cells[0].header, "Подключение");
+    assert.equal(body.rows[0].cells[1].header, "Товарные группы");
     assert.match(text, /Использовать/);
     assert.doesNotMatch(text, /fieldset/);
-    assert.equal(body.rows[1].padding.left, 20);
     assert.match(text, /Получить токен/);
     assert.match(text, /Токен не получен/);
     assert.match(text, /organizationGisMtGroupsTable/);
@@ -113,6 +113,8 @@ function markingView() {
             tokenMissing: "Токен не получен",
             tokenReceived: "Получен, до",
             gisMtTab: "Подключенные группы",
+            connectionTab: "Подключение",
+            enterprisesTab: "Товарные группы",
             gisMtGroupCode: "Код",
             gisMtGroupName: "Название",
             gisMtGroupTitle: "Название группы"

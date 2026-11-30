@@ -62,6 +62,16 @@ public static class TrueApiProductGroupCatalog
     }
 
     /// <summary>
+    /// Возвращает русское название группы по имени API; неизвестное имя возвращается как есть.
+    /// </summary>
+    public static string TitleByName(string name)
+    {
+        var value = (name ?? string.Empty).Trim();
+
+        return ByName.TryGetValue(value, out var known) ? known.GroupName : value;
+    }
+
+    /// <summary>
     /// Собирает объект группы по коду из ответа Честного знака.
     /// </summary>
     public static GisMtConnectedProductGroup Resolve(string raw)

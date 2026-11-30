@@ -163,6 +163,16 @@ export const AuthService = {
                 const errorText = await response.text();
                 return { result: false, error: errorText, value: null };
             }
+
+            if (options.responseType === "blob") {
+                const data = await response.blob();
+                return {
+                    result: true,
+                    error: null,
+                    value: data,
+                    fileName: contentDispositionFileName(response.headers.get("Content-Disposition"))
+                };
+            }
             
             try {
                 const data = await response.json();
@@ -201,3 +211,13 @@ export const AuthService = {
         }, 60000); // Проверка каждую минуту
     }
 };
+
+function contentDispositionFileName(header) {
+    const text = String(header || "");
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(text);
+    if (encoded)
+        return decodeURIComponent(encoded[1]);
+
+    const plain = /filename="?([^";]+)"?/i.exec(text);
+    return plain ? plain[1] : "";
+}

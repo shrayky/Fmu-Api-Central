@@ -1,12 +1,12 @@
 using Application.Dadata;
 using Application.Etrn;
+using Application.GisMt.Services;
 using Application.SalePoints;
 using Application.Vetis;
 using Domain.Etrn;
 using Domain.Entitys.Organization.Dto;
 using Domain.Entitys.Organization.Interfaces;
-using Domain.GisMt.Enum;
-using Domain.GisMt.Interfaces;
+using Domain.GisMt;
 using Domain.Vetis;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,26 +19,38 @@ namespace WebApi.Controllers;
 public class OrganizationController : ControllerBase
 {
     private readonly IOrganizationManagerService _manager;
-    private readonly IGisMtExchangeService _gisMtExchange;
     private readonly VetisProbeService _vetis;
     private readonly EtrnProbeService _etrn;
     private readonly ISalePointUsage _salePoints;
     private readonly DadataAddressService _dadata;
+    private readonly GisMtProductGroupsRefreshService _productGroups;
+    private readonly GisMtDocumentsSyncService _gisMtDocuments;
+    private readonly GisMtStockLoadService _gisMtStock;
+    private readonly GisMtJobStatus _gisMtJobs;
+    private readonly IOrganizationRepository _organizations;
 
     public OrganizationController(
         IOrganizationManagerService manager,
-        IGisMtExchangeService gisMtExchange,
         VetisProbeService vetis,
         EtrnProbeService etrn,
         ISalePointUsage salePoints,
-        DadataAddressService dadata)
+        DadataAddressService dadata,
+        GisMtProductGroupsRefreshService productGroups,
+        GisMtDocumentsSyncService gisMtDocuments,
+        GisMtStockLoadService gisMtStock,
+        GisMtJobStatus gisMtJobs,
+        IOrganizationRepository organizations)
     {
         _manager = manager;
-        _gisMtExchange = gisMtExchange;
         _vetis = vetis;
         _etrn = etrn;
         _salePoints = salePoints;
         _dadata = dadata;
+        _productGroups = productGroups;
+        _gisMtDocuments = gisMtDocuments;
+        _gisMtStock = gisMtStock;
+        _gisMtJobs = gisMtJobs;
+        _organizations = organizations;
     }
 
     [HttpGet]
@@ -67,36 +79,73 @@ public class OrganizationController : ControllerBase
     }
 
     /// <summary>
-    /// Ставит в очередь получение товарных групп ГИС МТ.
+    /// Запрашивает открытые товарные группы ГИС МТ сразу, не дожидаясь интервала цикла.
     /// </summary>
     [HttpPost("{id}/gismt/product-groups")]
-    public Task<IActionResult> ProductGroups(string id, CancellationToken cancellationToken)
-        => Enqueue(id, GisMtManualOperationKind.ProductGroups, cancellationToken);
+    public async Task<IActionResult> ProductGroups(string id, CancellationToken cancellationToken)
+    {
+        var organization = await _organizations.GetById(id);
+        if (organization.IsFailure)
+            return BadRequest(organization.Error);
+
+        _gisMtJobs.Begin(organization.Value.Inn, GisMtJobKinds.ProductGroups, DateTimeOffset.Now);
+        var result = await _productGroups.Refresh(organization.Value, cancellationToken);
+        _gisMtJobs.Finish(            organization.Value.Inn,
+            GisMtJobKinds.ProductGroups,
+            DateTimeOffset.Now,
+            string.Empty,
+            result.IsFailure ? result.Error : string.Empty);
+
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
+    }
 
     /// <summary>
-    /// Ставит в очередь загрузку документов ГИС МТ.
+    /// Загружает входящие УПД и акты ГИС МТ сразу, не дожидаясь интервала цикла.
     /// </summary>
     [HttpPost("{id}/gismt/documents")]
-    public Task<IActionResult> Documents(string id, CancellationToken cancellationToken)
-        => Enqueue(id, GisMtManualOperationKind.Documents, cancellationToken);
+    public async Task<IActionResult> Documents(string id, CancellationToken cancellationToken)
+    {
+        var organization = await _organizations.GetById(id);
+        if (organization.IsFailure)
+            return BadRequest(organization.Error);
+
+        _gisMtJobs.Begin(organization.Value.Inn, GisMtJobKinds.Documents, DateTimeOffset.Now);
+        var result = await _gisMtDocuments.Sync(
+            organization.Value,
+            DateTime.UtcNow,
+            cancellationToken: cancellationToken);
+        var error = result.IsFailure ? result.Error : result.Value.Error;
+        _gisMtJobs.Finish(
+            organization.Value.Inn,
+            GisMtJobKinds.Documents,
+            DateTimeOffset.Now,
+            result.IsSuccess ? GisMtJobStatusText.Summary(GisMtJobKinds.Documents, result.Value) : string.Empty,
+            error);
+
+        return string.IsNullOrWhiteSpace(error) ? Ok() : BadRequest(error);
+    }
 
     /// <summary>
-    /// Ставит в очередь загрузку остатков ГИС МТ.
+    /// Загружает остатки марок ГИС МТ сразу, не дожидаясь интервала цикла.
     /// </summary>
     [HttpPost("{id}/gismt/stock")]
-    public Task<IActionResult> Stock(string id, CancellationToken cancellationToken)
-        => Enqueue(id, GisMtManualOperationKind.Stock, cancellationToken);
-
-    /// <summary>
-    /// Проксирует операцию на GisMt и возвращает Ok или ошибку.
-    /// </summary>
-    private async Task<IActionResult> Enqueue(
-        string id,
-        GisMtManualOperationKind kind,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Stock(string id, CancellationToken cancellationToken)
     {
-        var result = await _gisMtExchange.ManualOperation(id, kind, cancellationToken);
-        return result.IsSuccess ? Ok() : BadRequest(result.Error);
+        var organization = await _organizations.GetById(id);
+        if (organization.IsFailure)
+            return BadRequest(organization.Error);
+
+        _gisMtJobs.Begin(organization.Value.Inn, GisMtJobKinds.Stock, DateTimeOffset.Now);
+        var result = await _gisMtStock.Load(organization.Value, cancellationToken: cancellationToken);
+        var error = result.IsFailure ? result.Error : result.Value.Error;
+        _gisMtJobs.Finish(
+            organization.Value.Inn,
+            GisMtJobKinds.Stock,
+            DateTimeOffset.Now,
+            result.IsSuccess ? GisMtJobStatusText.Summary(GisMtJobKinds.Stock, result.Value) : string.Empty,
+            error);
+
+        return string.IsNullOrWhiteSpace(error) ? Ok() : BadRequest(error);
     }
 
     /// <summary>

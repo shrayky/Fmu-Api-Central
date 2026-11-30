@@ -15,6 +15,11 @@ public class GisMtMarkEntity : IHaveStringId
 
     public string Gtin { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Название из каталога для экрана остатков. В таблицу марок не пишется.
+    /// </summary>
+    public string ProductName { get; set; } = string.Empty;
+
     public string OwnerInn { get; set; } = string.Empty;
 
     public string OwnerName { get; set; } = string.Empty;

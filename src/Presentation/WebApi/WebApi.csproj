@@ -26,6 +26,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+        <PackageReference Include="PDFsharp" Version="6.2.1" />
         <PackageReference Include="Scalar.AspNetCore" Version="2.18.7" />
         <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
@@ -40,10 +41,10 @@
         <ProjectReference Include="..\..\Infrastructure\Authentication\Authentication.csproj" />
         <ProjectReference Include="..\..\Infrastructure\Configuration\Configuration.csproj" />
         <ProjectReference Include="..\..\Infrastructure\CouchDb\CouchDb.csproj" />
+        <ProjectReference Include="..\..\Infrastructure\Sqlite\MarksSqlite.csproj" />
         <ProjectReference Include="..\..\Infrastructure\Logger\Logger\Logger.csproj" />
         <ProjectReference Include="..\..\Infrastructure\Messages\Messages.csproj" />
         <ProjectReference Include="..\..\Infrastructure\TrueApiIntegration\TrueApiIntegration.csproj" />
-        <ProjectReference Include="..\..\Infrastructure\GisMt\GisMtExchange.csproj" />
         <ProjectReference Include="..\..\Infrastructure\VetisApi\VetisApi.csproj" />
         <ProjectReference Include="..\..\Infrastructure\Dadata\Dadata.csproj" />
         <ProjectReference Include="..\..\Infrastructure\EtrnSaby\EtrnSaby.csproj" />

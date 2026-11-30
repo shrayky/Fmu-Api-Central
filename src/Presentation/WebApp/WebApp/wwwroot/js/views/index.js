@@ -8,12 +8,13 @@ import { MENU_ITEMS } from '../config/menu.js';
 import { visibleMenuItems } from '../config/menuAvailability.js';
 import { syncVetisMenu } from '../services/VetisMenuService.js';
 import { syncEtrnMenu } from '../services/EtrnMenuService.js';
+import { syncGisMtMenu } from '../services/GisMtMenuService.js';
 import { registerWebixEditors } from "../utils/webixEditors.js";
 
 import informationView from '../modules/informationView.js';
 import createAuthView from '../modules/authView.js';
 import createCouchDbSettingsView from '../modules/couchDbSettingsView.js';
-import createGisMtSettingsView from '../modules/gisMtSettingsView.js';
+import createGisMtView from '../modules/gisMt/gisMtView.js';
 import createServerSettingsView from '../modules/serverSettings/serverSettingsView.js';
 import createLogsView from '../modules/logsView.js';
 import createSoftwareUpdatesListView from '../modules/softwareUpdates/softwareUpdatesListView.js';
@@ -41,7 +42,7 @@ class App {
     initRoutes() {
         this.router.register("information", () => informationView);
         this.router.register("couchDbSettings", async (id) => await createCouchDbSettingsView(id));
-        this.router.register("gisMtSettings", async (id) => await createGisMtSettingsView(id));
+        this.router.register("gisMtSettings", async (id) => await createGisMtView(id));
         this.router.register("serverSettings", async (id) => await createServerSettingsView(id));
         this.router.register("logs", async (id) => await createLogsView(id));
         this.router.register("softwareUpdates", async (id) => await createSoftwareUpdatesListView(id));
@@ -147,6 +148,7 @@ class App {
         this.router.navigate("informationView", "body");
         syncVetisMenu();
         syncEtrnMenu();
+        syncGisMtMenu();
         AuthService.startTokenRefreshTimer();
     }
 

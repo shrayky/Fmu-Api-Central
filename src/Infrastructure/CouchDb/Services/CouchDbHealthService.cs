@@ -1,4 +1,4 @@
-﻿using CouchDb.DatabaseScheme;
+using CouchDb.DatabaseScheme;
 using Domain.Attributes;
 using Domain.Configuration.Interfaces;
 using Domain.Database.Interfaces;
@@ -43,9 +43,10 @@ public class CouchDbHealthService : IDbHealthService
                 DatabaseNames.Instance => await _dbContext.FmuApiInstances.GetInfoAsync(),
                 DatabaseNames.SoftwareUpdateFiles => await _dbContext.SoftwareUpdateFiles.GetInfoAsync(),
                 DatabaseNames.GisMtDocuments => await _dbContext.GisMtDocuments.GetInfoAsync(),
-                DatabaseNames.GisMtMarks => await _dbContext.GisMtMarks.GetInfoAsync(),
                 DatabaseNames.VetisIncoming => await _dbContext.VetisIncoming.GetInfoAsync(),
                 DatabaseNames.VetisApplications => await _dbContext.VetisApplications.GetInfoAsync(),
+                DatabaseNames.GisMtReceipts => await _dbContext.GisMtReceipts.GetInfoAsync(),
+                DatabaseNames.GisMtRequests => await _dbContext.GisMtRequests.GetInfoAsync(),
                 _ => throw new ArgumentException($"Неизвестная база данных: {databaseName}")
             };
 

@@ -1,7 +1,7 @@
 import vetisService from '../../services/vetisService.js';
 import { copyText } from '../../utils/copyText.js';
 import { canQuenchRows, editedActualVolume, expiryHtml, formatIsoMoment, incomingStatusLine, incomingWindowClosable, quenchLockedByProgress, quenchStageText, quenchSummary, sameIncomingDocument, vsdErrorIcon, vsdStatusLabel, vsdXmlFileName } from '../../utils/vetisFormat.js';
-import { openVetisWindow } from './vetisWindow.js';
+import { hideStage, openVetisWindow, showStage } from './vetisWindow.js';
 import { salePointBar } from '../organization/salePointPicker.js';
 
 const WINDOW_ID = "vetisIncomingWindow";
@@ -177,7 +177,7 @@ async function quench(documentId, onQuenched) {
     const facts = table.serialize().map((row) => ({ uuid: row.uuid, actualVolume: row.actualVolume }));
     busyId = requestId;
     dialog.disable();
-    showQuenchStage(dialog, quenchStageText({}));
+    showStage(dialog, quenchStageText({}));
     const watch = watchQuench(requestId);
     let report = null;
     try {
@@ -196,7 +196,7 @@ async function quench(documentId, onQuenched) {
 
         if (sameIncomingDocument(openedId, requestId)) {
             const opened = $$(WINDOW_ID);
-            hideQuenchStage(opened);
+            hideStage(opened);
             opened?.enable();
         }
     }
@@ -244,7 +244,7 @@ function watchForeignQuench(dialog, documentId) {
                     sawRunning = true;
                     $$(QUENCH_BUTTON_ID)?.disable();
                     setFactEditable(false);
-                    showQuenchStage(opened, quenchStageText(progress));
+                    showStage(opened, quenchStageText(progress));
                     return;
                 }
 
@@ -252,7 +252,7 @@ function watchForeignQuench(dialog, documentId) {
                     return;
 
                 sawRunning = false;
-                hideQuenchStage(opened);
+                hideStage(opened);
                 reloadIncoming(documentId);
             })
             .catch(() => {});
@@ -308,7 +308,7 @@ function watchQuench(documentId) {
 
                 const opened = $$(WINDOW_ID);
                 if (opened)
-                    showQuenchStage(opened, quenchStageText(progress));
+                    showStage(opened, quenchStageText(progress));
             })
             .catch(() => {});
     };
@@ -321,23 +321,6 @@ function watchQuench(documentId) {
             window.clearInterval(timer);
         }
     };
-}
-
-function showQuenchStage(dialog, text) {
-    const host = dialog.getNode();
-    let stage = host.querySelector(".vetis-quench-stage");
-    if (!stage) {
-        stage = document.createElement("div");
-        stage.className = "vetis-quench-stage";
-        stage.innerHTML = "<div class='vetis-quench-card'><span class='vetis-quench-spin'></span><div class='vetis-quench-text'></div></div>";
-        host.appendChild(stage);
-    }
-
-    stage.querySelector(".vetis-quench-text").textContent = text;
-}
-
-function hideQuenchStage(dialog) {
-    dialog?.getNode()?.querySelector(".vetis-quench-stage")?.remove();
 }
 
 function downloadVsdXml(vsd) {

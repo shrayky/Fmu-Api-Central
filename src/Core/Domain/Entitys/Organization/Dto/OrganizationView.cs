@@ -1,5 +1,6 @@
 using Domain.Entitys.Organization;
 using Domain.Etrn;
+using Domain.GisMt;
 using Domain.GisMt.Models;
 using System.Text.Json.Serialization;
 
@@ -39,6 +40,9 @@ public record OrganizationView
 
     [JsonPropertyName("vetisSettings")]
     public OrganizationVetisSettings? VetisSettings { get; set; }
+
+    [JsonPropertyName("gisMtSettings")]
+    public OrganizationGisMtSettings GisMtSettings { get; set; } = new();
 
     [JsonPropertyName("etrnConnections")]
     public List<EtrnConnection>? EtrnConnections { get; set; }

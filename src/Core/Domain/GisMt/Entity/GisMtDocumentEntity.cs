@@ -28,4 +28,9 @@ public class GisMtDocumentEntity : IHaveStringId
     public int MarksCount { get; set; }
 
     public DateTime LoadedAt { get; set; }
+
+    /// <summary>
+    /// Ответ doc/info как пришёл от True API: по нему открывается карточка документа.
+    /// </summary>
+    public string Body { get; set; } = string.Empty;
 }

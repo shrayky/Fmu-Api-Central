@@ -1,12 +1,27 @@
 import { incomingStatusLabel, vetisCountLabel } from '../../utils/vetisFormat.js';
 import { salePointFilterOptions } from '../../utils/salePointFormat.js';
+import {
+    ALL_FILTER_VALUE,
+    fillDependentSelect,
+    fillOrganizationSelect,
+    filterValue,
+    organizationOptions
+} from '../../utils/organizationFilter.js';
 
-const ALL = "__all__";
 const STATUSES = ["accepted", "partial", "notAccepted", "rejected"];
 
+/** Число непринятых пишется в подписи пункта: по нему видно, где ждут документы. */
+function organizationLabel(organization) {
+    return vetisCountLabel(organization.name, organization.notAcceptedCount);
+}
+
+/**
+ * Отбор журналов «Ветис»: организация с числом непринятых, её предприятия и торговые точки,
+ * статус и GUID ВСД. Числа у фирм и предприятий дописываются вторым запросом счётчиков.
+ */
 export class VetisFilterBar {
     constructor({ prefix, organizations, withStatus, withVsd, withSalePoint, onChange }) {
-        this.organizations = organizations;
+        this.organizations = organizations || [];
         this.withStatus = withStatus;
         this.withVsd = withVsd;
         this.withSalePoint = !!withSalePoint;
@@ -27,7 +42,7 @@ export class VetisFilterBar {
                 view: "richselect",
                 id: this.ids.organization,
                 width: 320,
-                value: ALL,
+                value: ALL_FILTER_VALUE,
                 options: this._organizationOptions(),
                 on: { onChange: (organizationId) => this._organizationChanged(organizationId) },
             },
@@ -38,9 +53,9 @@ export class VetisFilterBar {
                 view: "richselect",
                 id: this.ids.salePoint,
                 width: 240,
-                value: ALL,
+                value: ALL_FILTER_VALUE,
                 disabled: true,
-                options: [{ id: ALL, value: "Все точки" }],
+                options: [{ id: ALL_FILTER_VALUE, value: "Все точки" }],
                 on: { onChange: () => this.onChange() },
             });
         }
@@ -50,9 +65,9 @@ export class VetisFilterBar {
                 view: "richselect",
                 id: this.ids.enterprise,
                 width: 320,
-                value: ALL,
+                value: ALL_FILTER_VALUE,
                 disabled: true,
-                options: [{ id: ALL, value: "Все предприятия" }],
+                options: [{ id: ALL_FILTER_VALUE, value: "Все предприятия" }],
                 on: { onChange: () => this.onChange() },
             }
         );
@@ -63,7 +78,7 @@ export class VetisFilterBar {
                 id: this.ids.status,
                 width: 200,
                 value: "notAccepted",
-                options: [{ id: ALL, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: incomingStatusLabel(status) }))],
+                options: [{ id: ALL_FILTER_VALUE, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: incomingStatusLabel(status) }))],
                 on: { onChange: () => this.onChange() },
             });
         }
@@ -88,24 +103,19 @@ export class VetisFilterBar {
     }
 
     values() {
-        const pick = (id) => {
-            const value = $$(id)?.getValue();
-            return !value || value === ALL ? "" : value;
-        };
-
         const values = {
-            organizationId: pick(this.ids.organization),
-            enterpriseGuid: pick(this.ids.enterprise),
+            organizationId: filterValue(this.ids.organization),
+            enterpriseGuid: filterValue(this.ids.enterprise),
         };
 
         if (this.withSalePoint) {
-            const salePoint = pick(this.ids.salePoint);
+            const salePoint = filterValue(this.ids.salePoint);
             if (salePoint)
                 values.salePoint = salePoint;
         }
 
         if (this.withStatus) {
-            values.status = pick(this.ids.status);
+            values.status = filterValue(this.ids.status);
         }
 
         const vsdUuid = this._vsdUuid();
@@ -129,76 +139,50 @@ export class VetisFilterBar {
     }
 
     _organizationChanged(organizationId) {
-        this._showEnterprises(organizationId, ALL);
-        this._showSalePoints(organizationId, ALL);
+        this._showEnterprises(organizationId, ALL_FILTER_VALUE);
+        this._showSalePoints(organizationId, ALL_FILTER_VALUE);
         this.onChange();
     }
 
     apply(organizations) {
         this.organizations = organizations || [];
-        const organization = $$(this.ids.organization);
-        if (!organization)
+        if (!$$(this.ids.organization))
             return;
 
-        const selected = organization.getValue();
         const enterpriseId = $$(this.ids.enterprise)?.getValue();
         const salePointId = $$(this.ids.salePoint)?.getValue();
-        organization.blockEvent();
-        organization.define("options", this._organizationOptions());
-        organization.refresh();
-        const next = this.organizations.some((item) => item.id === selected) ? selected : ALL;
-        organization.setValue(next);
-        organization.unblockEvent();
-        this._showEnterprises(next, enterpriseId);
-        this._showSalePoints(next, salePointId);
+        const selected = fillOrganizationSelect(this.ids.organization, this.organizations, { label: organizationLabel });
+        const organizationId = selected?.id ?? ALL_FILTER_VALUE;
+        this._showEnterprises(organizationId, enterpriseId);
+        this._showSalePoints(organizationId, salePointId);
     }
 
     _organizationOptions() {
-        return [
-            { id: ALL, value: "Все организации" },
-            ...this.organizations.map((item) => ({ id: item.id, value: vetisCountLabel(item.name, item.notAcceptedCount) })),
-        ];
+        return organizationOptions(this.organizations, { label: organizationLabel });
     }
 
     _showSalePoints(organizationId, keepSalePointId) {
-        const control = $$(this.ids.salePoint);
-        if (!control)
-            return;
-
         const organization = this.organizations.find((item) => item.id === organizationId);
-        const options = salePointFilterOptions(organization?.salePoints)
-            .map((item) => ({ id: item.id || ALL, value: item.value }));
+        const options = [
+            { id: ALL_FILTER_VALUE, value: "Все точки" },
+            ...salePointFilterOptions(organization?.salePoints)
+                .map((item) => ({ id: item.id || ALL_FILTER_VALUE, value: item.value })),
+        ];
 
-        control.blockEvent();
-        control.define("options", options);
-        control.refresh();
-        const keep = options.some((item) => item.id === keepSalePointId) ? keepSalePointId : ALL;
-        control.setValue(keep);
-        control.unblockEvent();
-        if (organization)
-            control.enable();
-        else
-            control.disable();
+        fillDependentSelect(this.ids.salePoint, options, { keep: keepSalePointId, enabled: !!organization });
     }
 
     _showEnterprises(organizationId, keepEnterpriseId) {
-        const enterprise = $$(this.ids.enterprise);
         const organization = this.organizations.find((item) => item.id === organizationId);
         const enterprises = organization?.enterprises ?? [];
-        const options = [{ id: ALL, value: "Все предприятия" }, ...enterprises.map((item) => ({
-            id: item.guid,
-            value: vetisCountLabel(item.name, item.notAcceptedCount),
-        }))];
+        const options = [
+            { id: ALL_FILTER_VALUE, value: "Все предприятия" },
+            ...enterprises.map((item) => ({
+                id: item.guid,
+                value: vetisCountLabel(item.name, item.notAcceptedCount),
+            })),
+        ];
 
-        enterprise.blockEvent();
-        enterprise.define("options", options);
-        enterprise.refresh();
-        const keep = options.some((item) => item.id === keepEnterpriseId) ? keepEnterpriseId : ALL;
-        enterprise.setValue(keep);
-        enterprise.unblockEvent();
-        if (organization)
-            enterprise.enable();
-        else
-            enterprise.disable();
+        fillDependentSelect(this.ids.enterprise, options, { keep: keepEnterpriseId, enabled: !!organization });
     }
 }

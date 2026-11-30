@@ -1,5 +1,6 @@
 using Domain.Entitys.Interfaces;
 using Domain.Etrn;
+using Domain.GisMt;
 using Domain.GisMt.Models;
 using System.Runtime.Serialization;
 
@@ -16,6 +17,8 @@ public class OrganizationEntity : IHaveStringId
     public TrueApiIntegrationSettings TrueApiIntegrationSettings { get; set; } = new();
 
     public OrganizationVetisSettings VetisSettings { get; set; } = new();
+
+    public OrganizationGisMtSettings GisMtSettings { get; set; } = new();
 
     public DateTime? XApiKeyExpiresAt { get; set; }
 

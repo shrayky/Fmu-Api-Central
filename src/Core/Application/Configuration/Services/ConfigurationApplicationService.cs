@@ -6,6 +6,7 @@ using Domain.Configuration;
 using Domain.Configuration.Constants;
 using Domain.Configuration.Interfaces;
 using Domain.Configuration.Options;
+using Domain.Entitys.Organization.Interfaces;
 using Domain.Vetis;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,12 +21,17 @@ namespace Application.Configuration.Services;
 public class ConfigurationApplicationService : IConfigurationApplicationService
 {
     private readonly IParametersService _parametersService;
+    private readonly IServiceScopeFactory? _scopeFactory;
     private readonly ILogger<ConfigurationApplicationService> _logger;
 
-    public ConfigurationApplicationService(IParametersService parametersService, ILogger<ConfigurationApplicationService> logger)
+    public ConfigurationApplicationService(
+        IParametersService parametersService,
+        ILogger<ConfigurationApplicationService> logger,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _parametersService = parametersService;
         _logger = logger;
+        _scopeFactory = scopeFactory;
     }
 
     public object AppInformation() => ApplicationInformation.Information();
@@ -36,9 +42,11 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
         var forClient = Clone(parameters);
         MaskSecrets(forClient);
 
-        var packet = new
+        // Словарь, а не анонимный объект: имена ключей уходят в WebApp как есть, без PascalCase от сериализатора.
+        var packet = new Dictionary<string, object>
         {
-            Content = forClient
+            ["Content"] = forClient,
+            ["gisMtWorkspace"] = new GisMtWorkspaceView { Enable = await GisMtWorkspaceEnabled() }
         };
 
         using var stream = new MemoryStream();
@@ -48,6 +56,29 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
         using var reader = new StreamReader(stream);
 
         return await reader.ReadToEndAsync();
+    }
+
+    /// <summary>
+    /// Пункт меню «ГИС МТ» виден, если хотя бы у одной организации включён True API.
+    /// </summary>
+    private async Task<bool> GisMtWorkspaceEnabled()
+    {
+        if (_scopeFactory is null)
+            return false;
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var organizations = scope.ServiceProvider.GetRequiredService<IOrganizationRepository>();
+            var all = await organizations.All();
+
+            return all.Any(organization => organization.TrueApiIntegrationSettings?.Enable == true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось определить доступность раздела ГИС МТ");
+            return false;
+        }
     }
 
     public async Task<Result> Update(string jsonConfiguration)
@@ -108,7 +139,6 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
                 LoggerSettings = current.LoggerSettings,
                 TelegramBotSettings = current.BotSettings,
                 SoftwareUpdateSettings = current.SoftwareUpdateSettings,
-                GisMtSettings = current.GisMtSettings,
                 VetisSettings = current.VetisSettings
             };
 
@@ -149,8 +179,6 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
                 current.BotSettings = portable.TelegramBotSettings;
             if (portable.SoftwareUpdateSettings != null)
                 current.SoftwareUpdateSettings = portable.SoftwareUpdateSettings;
-            if (portable.GisMtSettings != null)
-                current.GisMtSettings = portable.GisMtSettings;
             if (portable.VetisSettings != null)
             {
                 var numbers = portable.VetisSettings.CheckAutoQuenchNumbers();

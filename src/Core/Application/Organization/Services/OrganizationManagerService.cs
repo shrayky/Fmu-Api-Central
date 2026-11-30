@@ -7,7 +7,9 @@ using Domain.Entitys.Interfaces;
 using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Dto;
 using Domain.Entitys.Organization.Interfaces;
+using Domain.Entitys.SettingsSchema;
 using Domain.Etrn;
+using Domain.GisMt;
 using Domain.GisMt.Models;
 using Domain.Vetis;
 using Domain.TrueApiIntegration;
@@ -360,6 +362,11 @@ public class OrganizationManagerService : IOrganizationManagerService
             entity.SalePoints = data.SalePoints.Select(CopySalePoint).ToList();
         if (data.VetisSettings != null)
             OrganizationVetisScope.Apply(entity.VetisSettings ??= new(), data.VetisSettings);
+        if (data.GisMtSettings != null)
+        {
+            data.GisMtSettings.Normalize();
+            entity.GisMtSettings = data.GisMtSettings;
+        }
         if (data.EtrnConnections != null)
         {
             entity.EtrnConnections = data.EtrnConnections
@@ -408,6 +415,7 @@ public class OrganizationManagerService : IOrganizationManagerService
             GisMtProductGroups = CopyGroups(entity.GisMtProductGroups),
             TrueApiIntegrationSettings = ForClient(entity.TrueApiIntegrationSettings),
             VetisSettings = ForClient(entity.VetisSettings),
+            GisMtSettings = CopySettings(entity.GisMtSettings),
             EtrnConnections = (entity.EtrnConnections ?? [])
                 .Select(connection => new EtrnConnection
                 {
@@ -478,9 +486,27 @@ public class OrganizationManagerService : IOrganizationManagerService
             {
                 Code = item.Code,
                 Name = item.Name ?? string.Empty,
-                GroupName = item.GroupName ?? string.Empty
+                GroupName = string.IsNullOrWhiteSpace(item.GroupName)
+                    ? TrueApiProductGroupCatalog.Resolve(item.Name ?? string.Empty).GroupName
+                    : item.GroupName
             })
             .ToList();
+
+    private static OrganizationGisMtSettings CopySettings(OrganizationGisMtSettings? settings)
+    {
+        settings ??= new();
+        return new OrganizationGisMtSettings
+        {
+            AutoWriteOff = settings.AutoWriteOff,
+            SendWriteOff = settings.SendWriteOff,
+            LoadDocuments = settings.LoadDocuments,
+            WriteOffTime = settings.WriteOffTime,
+            StockLoadTime = settings.StockLoadTime,
+            DocumentsPollIntervalMinutes = settings.DocumentsPollIntervalMinutes,
+            DocumentsSyncDays = settings.DocumentsSyncDays,
+            MarkRetentionDays = settings.MarkRetentionDays
+        };
+    }
 
     private static TrueApiTokenView ToTokenView(TrueApiToken token) => new()
     {

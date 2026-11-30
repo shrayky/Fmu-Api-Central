@@ -1,9 +1,15 @@
 using System.Text;
 using Application.Configuration.Services;
+using CSharpFunctionalExtensions;
 using Domain.Configuration;
 using Domain.Configuration.Interfaces;
+using Domain.Dto.Responces;
+using Domain.Entitys.Organization;
+using Domain.Entitys.Organization.Interfaces;
+using Domain.TrueApiIntegration;
 using Domain.Vetis;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Application.Tests;
@@ -214,6 +220,57 @@ public class ConfigurationApplicationServiceTests
         Assert.Contains("больше нуля", result.Error);
         Assert.True(parameters.CurrentValue.VetisSettings.Enable);
         Assert.Equal(20, parameters.CurrentValue.VetisSettings.AutoQuenchBatchSize);
+    }
+
+    /// <summary>
+    /// Меню читает gisMtWorkspace в camelCase: пункт виден, когда хотя бы у одной организации включён True API.
+    /// </summary>
+    [Fact]
+    public async Task Current_отдаёт_признак_раздела_ГИС_МТ_в_camelCase()
+    {
+        var parameters = new FakeParametersService { CurrentValue = new Parameters() };
+        var organizations = new FakeOrganizations(enabled: true);
+        using var provider = new ServiceCollection()
+            .AddScoped<IOrganizationRepository>(_ => organizations)
+            .BuildServiceProvider();
+
+        var sut = new ConfigurationApplicationService(
+            parameters,
+            NullLogger<ConfigurationApplicationService>.Instance,
+            provider.GetRequiredService<IServiceScopeFactory>());
+
+        var json = await sut.Current();
+
+        Assert.Contains("\"gisMtWorkspace\"", json);
+        Assert.Contains("\"enable\": true", json);
+        Assert.DoesNotContain("\"GisMtWorkspace\"", json);
+    }
+
+    private sealed class FakeOrganizations(bool enabled) : IOrganizationRepository
+    {
+        public Task<List<OrganizationEntity>> All() => Task.FromResult(new List<OrganizationEntity>
+        {
+            new()
+            {
+                Id = "o1",
+                Name = "Орг",
+                Inn = "1234567890",
+                TrueApiIntegrationSettings = new TrueApiIntegrationSettings { Enable = enabled }
+            }
+        });
+
+        public Task<Result> Create(OrganizationEntity entity) => throw new NotImplementedException();
+
+        public Task<Result> Update(OrganizationEntity entity) => throw new NotImplementedException();
+
+        public Task<Result<OrganizationEntity>> GetById(string id) => throw new NotImplementedException();
+
+        public Task<Result<OrganizationEntity>> GetByInn(string inn) => throw new NotImplementedException();
+
+        public Task<Result> Delete(string id) => throw new NotImplementedException();
+
+        public Task<PaginatedResponse<OrganizationEntity>> List(int pageNumber, int pageSize) =>
+            throw new NotImplementedException();
     }
 
     private sealed class FakeParametersService : IParametersService

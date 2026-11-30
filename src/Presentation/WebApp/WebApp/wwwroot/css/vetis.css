@@ -106,6 +106,26 @@
     color: #6f8caf;
 }
 
+.gismt-job {
+    font-weight: 600;
+}
+
+.gismt-job-running {
+    color: #1ca1c1;
+}
+
+.gismt-job-success {
+    color: #2e9e5b;
+}
+
+.gismt-job-failed {
+    color: #d9534f;
+}
+
+.gismt-job-notoken {
+    color: #d49a1a;
+}
+
 .vetis-quench-stage {
     position: absolute;
     inset: 0;

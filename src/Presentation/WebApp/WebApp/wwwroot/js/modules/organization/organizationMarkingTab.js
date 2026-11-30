@@ -1,4 +1,4 @@
-import { CheckBox, Label } from "../../utils/ui.js";
+import { CheckBox, Number as NumberField } from "../../utils/ui.js";
 import { copyText } from "../../utils/copyText.js";
 import organizationService from "../../services/organizationService.js";
 
@@ -10,13 +10,35 @@ export function tokenStatusText(received, expired) {
     return until ? `Получен, до ${until}` : "Получен, до";
 }
 
-export function markingBody(view, groups, trueApi = {}, token = {}) {
-    const enabled = !!trueApi.enable;
+export function markingBody(view, groups, trueApi = {}, token = {}, settings = {}) {
     return {
         id: view.NAMES.trueApiTab,
+        rows: [
+            {
+                view: "tabview",
+                id: view.NAMES.markingTabs,
+                gravity: 1,
+                cells: [
+                    {
+                        header: view.LABELS.connectionTab,
+                        body: connectionBody(view, trueApi, token, settings)
+                    },
+                    {
+                        header: view.LABELS.enterprisesTab,
+                        body: groupsTable(view, groups)
+                    }
+                ]
+            }
+        ]
+    };
+}
+
+function connectionBody(view, trueApi, token, settings) {
+    const enabled = !!trueApi.enable;
+
+    return {
         padding: 10,
         rows: [
-            Label(view.NAMES.trueApiSection, view.LABELS.trueApiSection),
             {
                 padding: { left: 20 },
                 rows: [
@@ -50,10 +72,116 @@ export function markingBody(view, groups, trueApi = {}, token = {}) {
                     }
                 ]
             },
-            { view: "label", label: view.LABELS.gisMtTab },
-            groupsTable(view, groups)
+            settingsBody(view, settings)
         ]
     };
+}
+
+/**
+ * Читает настройки ГИС МТ с формы организации: расписание списания и остатков, интервалы и сроки.
+ */
+export function gisMtSettings(view) {
+    return {
+        loadDocuments: !!controlValue(view.NAMES.gisMtLoadDocuments),
+        autoWriteOff: !!controlValue(view.NAMES.gisMtAutoWriteOff),
+        sendWriteOff: !!controlValue(view.NAMES.gisMtSendWriteOff),
+        writeOffTime: clockValue(controlValue(view.NAMES.gisMtWriteOffTime), "05:00"),
+        stockLoadTime: clockValue(controlValue(view.NAMES.gisMtStockLoadTime), "01:00"),
+        documentsPollIntervalMinutes: numberValue(view.NAMES.gisMtDocumentsPollInterval, 10),
+        documentsSyncDays: numberValue(view.NAMES.gisMtDocumentsSyncDays, 1),
+        markRetentionDays: numberValue(view.NAMES.gisMtMarkRetentionDays, 365)
+    };
+}
+
+function settingsBody(view, settings) {
+    return {
+        padding: { left: 20 },
+        rows: [
+            CheckBox(view.LABELS.gisMtLoadDocuments, view.NAMES.gisMtLoadDocuments, {
+                value: settings.loadDocuments !== false
+            }),
+            CheckBox(view.LABELS.gisMtAutoWriteOff, view.NAMES.gisMtAutoWriteOff, {
+                value: !!settings.autoWriteOff
+            }),
+            CheckBox(view.LABELS.gisMtSendWriteOff, view.NAMES.gisMtSendWriteOff, {
+                value: !!settings.sendWriteOff
+            }),
+            // Поле фиксированной ширины стоит в cols с пустой колонкой: в rows оно сжимает всю форму.
+            { cols: [clockField(view.LABELS.gisMtWriteOffTime, view.NAMES.gisMtWriteOffTime, settings.writeOffTime || "05:00"), {}] },
+            { cols: [clockField(view.LABELS.gisMtStockLoadTime, view.NAMES.gisMtStockLoadTime, settings.stockLoadTime || "01:00"), {}] },
+            NumberField(view.LABELS.gisMtDocumentsPollInterval, view.NAMES.gisMtDocumentsPollInterval,
+                positive(settings.documentsPollIntervalMinutes, 10)),
+            NumberField(view.LABELS.gisMtDocumentsSyncDays, view.NAMES.gisMtDocumentsSyncDays,
+                positive(settings.documentsSyncDays, 1)),
+            NumberField(view.LABELS.gisMtMarkRetentionDays, view.NAMES.gisMtMarkRetentionDays,
+                positive(settings.markRetentionDays, 365))
+        ]
+    };
+}
+
+function clockField(label, id, value) {
+    return {
+        view: "datepicker",
+        type: "time",
+        id,
+        label,
+        labelPosition: "top",
+        editable: true,
+        format: "%H:%i",
+        width: 240,
+        value: toTime(value),
+        suggest: {
+            type: "calendar",
+            body: {
+                type: "time",
+                calendarTime: "%H:%i"
+            }
+        }
+    };
+}
+
+/**
+ * Значение datepicker — Date, как у полей Ветис: строковое значение ломает разбор даты в Webix.
+ */
+export function toTime(value) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || "").trim());
+    const hours = match ? Number(match[1]) : 0;
+    const minutes = match ? Number(match[2]) : 0;
+
+    return new Date(2000, 0, 1, hours, minutes, 0);
+}
+
+function positive(value, fallback) {
+    return Number(value) > 0 ? Number(value) : fallback;
+}
+
+function controlValue(id) {
+    const control = $$(id);
+    return control ? control.getValue() : null;
+}
+
+function numberValue(id, fallback) {
+    const value = Number(controlValue(id));
+    return value > 0 ? value : fallback;
+}
+
+function clockValue(value, fallback) {
+    if (value instanceof Date) {
+        const hours = String(value.getHours()).padStart(2, "0");
+        const minutes = String(value.getMinutes()).padStart(2, "0");
+        return `${hours}:${minutes}`;
+    }
+
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || "").trim());
+    if (!match)
+        return fallback;
+
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours > 23 || minutes > 59)
+        return fallback;
+
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
 function showTokenStatus(view, received, expired) {
@@ -141,13 +269,11 @@ function groupsTable(view, groups) {
         select: "row",
         columns: [
             { id: "code", header: view.LABELS.gisMtGroupCode, width: 80, sort: "int" },
-            { id: "name", header: view.LABELS.gisMtGroupName, width: 160, sort: "string" },
-            { id: "groupName", header: view.LABELS.gisMtGroupTitle, fillspace: true, sort: "string" }
+            { id: "groupName", header: view.LABELS.gisMtGroupName, fillspace: true, sort: "string" }
         ],
         data: (groups || []).map((item, index) => ({
             id: item.name || item.code || index + 1,
             code: item.code,
-            name: item.name || "",
             groupName: item.groupName || ""
         }))
     };
