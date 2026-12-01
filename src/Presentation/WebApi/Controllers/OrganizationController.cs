@@ -24,6 +24,7 @@ public class OrganizationController : ControllerBase
     private readonly ISalePointUsage _salePoints;
     private readonly DadataAddressService _dadata;
     private readonly GisMtProductGroupsRefreshService _productGroups;
+    private readonly GisMtModSyncService _mods;
     private readonly GisMtDocumentsSyncService _gisMtDocuments;
     private readonly GisMtStockLoadService _gisMtStock;
     private readonly GisMtJobStatus _gisMtJobs;
@@ -36,6 +37,7 @@ public class OrganizationController : ControllerBase
         ISalePointUsage salePoints,
         DadataAddressService dadata,
         GisMtProductGroupsRefreshService productGroups,
+        GisMtModSyncService mods,
         GisMtDocumentsSyncService gisMtDocuments,
         GisMtStockLoadService gisMtStock,
         GisMtJobStatus gisMtJobs,
@@ -47,6 +49,7 @@ public class OrganizationController : ControllerBase
         _salePoints = salePoints;
         _dadata = dadata;
         _productGroups = productGroups;
+        _mods = mods;
         _gisMtDocuments = gisMtDocuments;
         _gisMtStock = gisMtStock;
         _gisMtJobs = gisMtJobs;
@@ -97,6 +100,21 @@ public class OrganizationController : ControllerBase
             result.IsFailure ? result.Error : string.Empty);
 
         return result.IsSuccess ? Ok() : BadRequest(result.Error);
+    }
+
+    /// <summary>
+    /// Добавляет МОД по ФИАС торговых точек на каждую товарную группу. True API этого не умеет:
+    /// запросы идут на сайт Честного знака.
+    /// </summary>
+    [HttpPost("{id}/gismt/mods")]
+    public async Task<IActionResult> Mods(string id, CancellationToken cancellationToken)
+    {
+        var organization = await _organizations.GetById(id);
+        if (organization.IsFailure)
+            return BadRequest(organization.Error);
+
+        var result = await _mods.Sync(organization.Value, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
     /// <summary>

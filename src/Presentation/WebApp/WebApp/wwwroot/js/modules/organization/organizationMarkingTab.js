@@ -72,7 +72,7 @@ function connectionBody(view, trueApi, token, settings) {
                     }
                 ]
             },
-            settingsBody(view, settings)
+            settingsBody(view, settings, enabled)
         ]
     };
 }
@@ -93,7 +93,7 @@ export function gisMtSettings(view) {
     };
 }
 
-function settingsBody(view, settings) {
+function settingsBody(view, settings, enabled) {
     return {
         padding: { left: 20 },
         rows: [
@@ -114,7 +114,20 @@ function settingsBody(view, settings) {
             NumberField(view.LABELS.gisMtDocumentsSyncDays, view.NAMES.gisMtDocumentsSyncDays,
                 positive(settings.documentsSyncDays, 1)),
             NumberField(view.LABELS.gisMtMarkRetentionDays, view.NAMES.gisMtMarkRetentionDays,
-                positive(settings.markRetentionDays, 365))
+                positive(settings.markRetentionDays, 365)),
+            {
+                cols: [
+                    {
+                        view: "button",
+                        value: view.LABELS.syncMods,
+                        id: view.NAMES.syncMods,
+                        width: 240,
+                        disabled: !enabled,
+                        click: () => syncMods(view)
+                    },
+                    {}
+                ]
+            }
         ]
     };
 }
@@ -215,14 +228,49 @@ function tokenUntil(expired) {
 }
 
 function setTokenButtonEnabled(view, enabled) {
-    const button = $$(view.NAMES.loadToken);
-    if (!button)
-        return;
+    for (const id of [view.NAMES.loadToken, view.NAMES.syncMods]) {
+        const button = $$(id);
+        if (!button)
+            continue;
 
-    if (enabled)
-        button.enable();
-    else
+        if (enabled)
+            button.enable();
+        else
+            button.disable();
+    }
+}
+
+/** Берёт сохранённую карточку: ФИАС и группы с формы ещё не в базе. */
+async function syncMods(view) {
+    if (!view.elementId) {
+        webix.message({ text: view.LABELS.saveFirst, type: "error" });
+        return;
+    }
+
+    const button = $$(view.NAMES.syncMods);
+    if (button)
         button.disable();
+
+    try {
+        const data = await organizationService.syncMods(view.elementId);
+        const added = Number(data?.added ?? data?.Added ?? 0);
+        const skipped = Number(data?.skipped ?? data?.Skipped ?? 0);
+        webix.message(`Добавлено ${added}, уже были ${skipped}`);
+
+        const errors = data?.errors ?? data?.Errors ?? [];
+        if (errors.length)
+            webix.message({ text: errors.join("; "), type: "error" });
+    } catch (error) {
+        const message = error.message || "Ошибка синхронизации МОД";
+        if (String(message).includes("Не найдена")) {
+            webix.message({ text: view.LABELS.saveFirst, type: "error" });
+            return;
+        }
+
+        webix.message({ text: message, type: "error" });
+    } finally {
+        setTokenButtonEnabled(view, !!$$(view.NAMES.enable)?.getValue());
+    }
 }
 
 async function loadToken(view) {

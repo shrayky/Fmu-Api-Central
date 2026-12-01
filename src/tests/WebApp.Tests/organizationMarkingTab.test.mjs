@@ -86,6 +86,23 @@ test("настройки ГИС МТ читаются с формы", () => {
     });
 });
 
+test("кнопка синхронизации МОД стоит на подключении и не сжимает форму", () => {
+    const body = markingBody(markingView(), [], { enable: true }, {}, {});
+    const button = findById(body, "organizationSyncMods");
+
+    assert.equal(button.view, "button");
+    assert.equal(button.value, "Синхронизировать МОД");
+    assert.equal(button.disabled, false);
+    assert.ok(button.width >= 220);
+
+    const row = parentWithKey(body, "cols", button);
+    assert.deepEqual(row.cols[1], {});
+    assert.equal(JSON.stringify(findById(body, "organizationGisMtGroupsTable")).includes("organizationSyncMods"), false);
+
+    const off = markingBody(markingView(), [], { enable: false }, {}, {});
+    assert.equal(findById(off, "organizationSyncMods").disabled, true);
+});
+
 test("галка загрузки УПД включена, пока её не сняли", () => {
     const body = markingBody(markingView(), [], {}, {}, {});
     const load = findById(body, "organizationGisMtLoadDocuments");
@@ -96,6 +113,25 @@ test("галка загрузки УПД включена, пока её не с
     const off = markingBody(markingView(), [], {}, {}, { loadDocuments: false });
     assert.equal(findById(off, "organizationGisMtLoadDocuments").value, false);
 });
+
+function parentWithKey(config, key, child) {
+    if (!config || typeof config !== "object")
+        return null;
+
+    if (Array.isArray(config[key]) && config[key].includes(child))
+        return config;
+
+    for (const value of Object.values(config)) {
+        const nested = Array.isArray(value) ? value : [value];
+        for (const item of nested) {
+            const found = parentWithKey(item, key, child);
+            if (found)
+                return found;
+        }
+    }
+
+    return null;
+}
 
 function findById(config, id) {
     return collect(config, element => element.id === id)[0] ?? null;
@@ -141,7 +177,8 @@ function markingView() {
             gisMtStockLoadTime: "Время загрузки остатков",
             gisMtDocumentsPollInterval: "Интервал опроса УПД (минуты)",
             gisMtDocumentsSyncDays: "Глубина УПД (дней)",
-            gisMtMarkRetentionDays: "Срок хранения невалидных марок (дней)"
+            gisMtMarkRetentionDays: "Срок хранения невалидных марок (дней)",
+            syncMods: "Синхронизировать МОД"
         },
         NAMES: {
             trueApiTab: "organizationTrueApiTab",
@@ -158,7 +195,8 @@ function markingView() {
             gisMtStockLoadTime: "organizationGisMtStockLoadTime",
             gisMtDocumentsPollInterval: "organizationGisMtDocumentsPollInterval",
             gisMtDocumentsSyncDays: "organizationGisMtDocumentsSyncDays",
-            gisMtMarkRetentionDays: "organizationGisMtMarkRetentionDays"
+            gisMtMarkRetentionDays: "organizationGisMtMarkRetentionDays",
+            syncMods: "organizationSyncMods"
         }
     };
 }
