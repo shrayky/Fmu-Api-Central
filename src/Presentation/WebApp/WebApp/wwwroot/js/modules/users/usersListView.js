@@ -1,5 +1,6 @@
 import usersService from '../../services/usersService.js';
 import userElementView from './userElementView.js';
+import { roleLabel } from '../../config/roleAccess.js';
 
 class UsersListView {
     constructor(id) {
@@ -13,6 +14,7 @@ class UsersListView {
             add: "Добавить",
             delete: "Удалить",
             name: "Имя",
+            role: "Роль",
             errorLoad: "Ошибка при загрузке данных",
             errorDelete: "Ошибка при удалении записи",
             lastUserDelete: "Нельзя удалить последнего пользователя",
@@ -131,7 +133,13 @@ class UsersListView {
             view: "datatable",
             id: this.NAMES.dataTable,
             columns: [
-                { id: "name", header: this.LABELS.name, fillspace: true }
+                { id: "name", header: this.LABELS.name, fillspace: true },
+                {
+                    id: "role",
+                    header: this.LABELS.role,
+                    width: 220,
+                    template: (row) => webix.template.escape(roleLabel(row.role))
+                }
             ],
             select: "row",
             multiselect: false,

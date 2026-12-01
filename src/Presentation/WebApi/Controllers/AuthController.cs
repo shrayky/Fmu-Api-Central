@@ -33,9 +33,9 @@ namespace WebApi.Controllers
 
         [HttpPost("refresh")]
         [EnableRateLimiting(AuthRateLimit.Refresh)]
-        public IActionResult RefreshToken([FromBody] RefreshTokenRequest request)
+        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
         {
-            var result = _authService.RefreshToken(request.RefreshToken);
+            var result = await _authService.RefreshToken(request.RefreshToken);
 
             if (result.IsSuccess)
                 return Ok(result.Value);

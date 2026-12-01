@@ -1,6 +1,8 @@
 using Application.Database.Interfaces;
+using Domain.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 
 namespace WebApi.Controllers;
@@ -8,6 +10,7 @@ namespace WebApi.Controllers;
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireMenu(AppMenu.Service)]
 public class DatabaseDumpController : ControllerBase
 {
     private readonly IDatabaseExportImportService _exportImportService;

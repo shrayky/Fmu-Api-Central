@@ -1,3 +1,5 @@
+import { roleFromAccessToken } from "../config/roleAccess.js";
+
 export const AuthService = {
     async login(serverUrl, login, password) {
         const url = `${serverUrl}/api/Auth/login`;
@@ -104,6 +106,10 @@ export const AuthService = {
 
     getUsername() {
         return localStorage.getItem('username');
+    },
+
+    getRole() {
+        return roleFromAccessToken(this.getToken());
     },
 
     getServerUrl() {

@@ -1,3 +1,4 @@
+using Domain.Authentication;
 using Domain.Bot;
 using Domain.Entitys.InstanceGroup;
 using Domain.Entitys.InstanceGroup.Dto;
@@ -5,6 +6,7 @@ using Domain.Entitys.InstanceGroup.Interfaces;
 using Domain.Entitys.SettingsSchema.Dto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
@@ -21,6 +23,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpGet]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         => Ok(await _manager.List(page, pageSize));
 
@@ -29,6 +32,7 @@ public class InstanceGroupController : ControllerBase
         => Ok(await _manager.AllLinks());
 
     [HttpPost]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> Post([FromBody] InstanceGroupView data)
     {
         var createResult = await _manager.Create(data);
@@ -36,6 +40,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpPut]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> Put([FromBody] InstanceGroupView data)
     {
         var updateResult = await _manager.Update(data);
@@ -43,6 +48,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> Delete(string id)
     {
         var deleteResult = await _manager.Delete(id);
@@ -50,6 +56,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpPost("force-update")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> ForceUpdate([FromBody] GroupForceUpdateRequest request)
     {
         var result = await _manager.AssignForcedUpdate(request.GroupIds, request.UpdateId);
@@ -57,6 +64,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpPost("export-settings")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> ExportSettings([FromBody] GroupSettingsExportRequest request)
     {
         var result = await _manager.ExportSettings(request.GroupIds);
@@ -64,6 +72,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpGet("{id}/checker-settings")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> CheckerSettings(string id)
     {
         var result = await _manager.HasCheckerSettings(id);
@@ -71,6 +80,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpPost("{id}/checker-settings")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     [RequestSizeLimit(CheckerSettingsAttachment.RequestBytes)]
     public async Task<IActionResult> UploadCheckerSettings(string id, IFormFile? file)
     {
@@ -87,6 +97,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpDelete("{id}/checker-settings")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> DeleteCheckerSettings(string id)
     {
         var result = await _manager.DeleteCheckerSettings(id);
@@ -94,6 +105,7 @@ public class InstanceGroupController : ControllerBase
     }
 
     [HttpPost("test-channel")]
+    [RequireMenu(AppMenu.InstanceGroups)]
     public async Task<IActionResult> TestChannel([FromBody] AlertChannel channel)
     {
         var result = await _manager.TestChannel(channel);

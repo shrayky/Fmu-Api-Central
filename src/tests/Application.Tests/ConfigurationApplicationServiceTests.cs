@@ -1,6 +1,7 @@
 using System.Text;
 using Application.Configuration.Services;
 using CSharpFunctionalExtensions;
+using Domain.Authentication;
 using Domain.Configuration;
 using Domain.Configuration.Interfaces;
 using Domain.Dto.Responces;
@@ -271,6 +272,50 @@ public class ConfigurationApplicationServiceTests
 
         public Task<PaginatedResponse<OrganizationEntity>> List(int pageNumber, int pageSize) =>
             throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Пользователь не записывает ни один раздел настроек.
+    /// </summary>
+    [Fact]
+    public async Task Update_пользователь_не_меняет_оповещения()
+    {
+        var parameters = new FakeParametersService { CurrentValue = new Parameters() };
+        var sut = new ConfigurationApplicationService(parameters, NullLogger<ConfigurationApplicationService>.Instance);
+
+        var result = await sut.Update("""{"telegramBotSettings":{"chatId":7}}""", UserRole.User);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(RoleAccess.Denied, result.Error);
+        Assert.Equal(0, parameters.CurrentValue.BotSettings.ChatId);
+    }
+
+    /// <summary>
+    /// Менеджер поддержки пишет оповещения и не пишет подключение базы, даже если пароль пришёл маской.
+    /// </summary>
+    [Fact]
+    public async Task Update_менеджер_сохраняет_оповещения_и_не_меняет_базу()
+    {
+        var parameters = new FakeParametersService { CurrentValue = new Parameters() };
+        parameters.CurrentValue.DatabaseConnection.Password = "couch-secret";
+        var sut = new ConfigurationApplicationService(parameters, NullLogger<ConfigurationApplicationService>.Instance);
+
+        var denied = await sut.Update(
+            """{"databaseConnection":{"enable":true,"password":"***"}}""",
+            UserRole.SupportManager);
+
+        Assert.True(denied.IsFailure);
+        Assert.Equal(RoleAccess.Denied, denied.Error);
+        Assert.False(parameters.CurrentValue.DatabaseConnection.Enable);
+
+        var ok = await sut.Update(
+            """{"databaseConnection":{"password":"***"},"telegramBotSettings":{"chatId":7,"botToken":"***"}}""",
+            UserRole.SupportManager);
+
+        Assert.True(ok.IsSuccess);
+        Assert.Equal(7, parameters.CurrentValue.BotSettings.ChatId);
+        Assert.Equal("couch-secret", parameters.CurrentValue.DatabaseConnection.Password);
+        Assert.Equal("", parameters.CurrentValue.VetisSettings.Endpoint);
     }
 
     private sealed class FakeParametersService : IParametersService

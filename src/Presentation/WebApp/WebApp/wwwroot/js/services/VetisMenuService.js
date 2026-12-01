@@ -1,5 +1,7 @@
 import { MENU_ITEMS } from '../config/menu.js';
 import { menuInsertIndex } from '../config/menuAvailability.js';
+import { canSeeMenu, roleFromAccessToken } from '../config/roleAccess.js';
+import { AuthService } from './AuthService.js';
 import { loadConfiguration } from './ConfigurationService.js';
 
 const SIDEBAR_ID = "mainSidebar";
@@ -12,13 +14,14 @@ export function setVetisMenuVisible(enabled) {
     }
 
     const shown = sidebar.exists(VETIS_ID);
-    if (enabled && !shown) {
+    const visible = enabled && canSeeMenu(roleFromAccessToken(AuthService.getToken()), VETIS_ID);
+    if (visible && !shown) {
         const shownIds = Object.values(MENU_ITEMS).map((item) => item.id).filter((id) => sidebar.exists(id));
         const item = Object.values(MENU_ITEMS).find((entry) => entry.id === VETIS_ID);
         sidebar.add(item, menuInsertIndex(MENU_ITEMS, shownIds, VETIS_ID));
     }
 
-    if (!enabled && shown) {
+    if (!visible && shown) {
         sidebar.remove(VETIS_ID);
     }
 }

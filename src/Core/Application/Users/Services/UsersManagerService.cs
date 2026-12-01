@@ -34,6 +34,10 @@ public class UsersManagerService : IUsersManagerService
         if (passwordResult.IsFailure)
             return passwordResult;
 
+        var roleResult = UserRole.ForCreate(data.Role);
+        if (roleResult.IsFailure)
+            return roleResult;
+
         var uniqueNameResult = await EnsureUniqueName(data.Id, data.Name);
         if (uniqueNameResult.IsFailure)
             return uniqueNameResult;
@@ -90,6 +94,9 @@ public class UsersManagerService : IUsersManagerService
         if (users.Count <= 1)
             return Result.Failure("Нельзя удалить последнего пользователя");
 
+        if (UserRole.IsAdministrator(existing.Value.Role) && AdministratorCount(users) <= 1)
+            return Result.Failure("Нельзя удалить последнего администратора");
+
         return await _repository.Delete(id);
     }
 
@@ -109,6 +116,7 @@ public class UsersManagerService : IUsersManagerService
                 Id = entity.Id,
                 Name = entity.Name,
                 Password = string.Empty,
+                Role = UserRole.Normalize(entity.Role),
                 IsLastUser = entityList.TotalCount <= 1
             })
         };
@@ -116,7 +124,19 @@ public class UsersManagerService : IUsersManagerService
 
     private async Task<Result> ApplyChanges(UserEntity entity, UserView data)
     {
+        var roleResult = UserRole.ForUpdate(data.Role, entity.Role);
+        if (roleResult.IsFailure)
+            return roleResult;
+
+        if (UserRole.IsAdministrator(entity.Role) && !UserRole.IsAdministrator(roleResult.Value))
+        {
+            var users = await _repository.All();
+            if (AdministratorCount(users) <= 1)
+                return Result.Failure("Нельзя снять роль администратора с последнего администратора");
+        }
+
         entity.Name = data.Name.Trim();
+        entity.Role = roleResult.Value;
         if (!string.IsNullOrWhiteSpace(data.Password))
         {
             var passwordResult = ValidateNewPassword(data.Password);
@@ -152,8 +172,12 @@ public class UsersManagerService : IUsersManagerService
         Id = string.IsNullOrWhiteSpace(data.Id) ? Guid.NewGuid().ToString() : data.Id,
         Name = data.Name.Trim(),
         Password = _passwordHasher.Hash(data.Password.Trim()),
+        Role = UserRole.ForCreate(data.Role).Value,
         MustChangePassword = false
     };
+
+    private static int AdministratorCount(IEnumerable<UserEntity> users)
+        => users.Count(user => UserRole.IsAdministrator(user.Role));
 
     private static Result ValidateNewPassword(string password)
     {

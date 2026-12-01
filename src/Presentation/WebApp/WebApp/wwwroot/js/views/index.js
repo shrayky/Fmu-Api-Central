@@ -6,6 +6,7 @@ import { createLayout, createTopToolbarWithLogout } from '../components/Layout.j
 import { Sidebar } from '../components/Sidebar.js';
 import { MENU_ITEMS } from '../config/menu.js';
 import { visibleMenuItems } from '../config/menuAvailability.js';
+import { canSeeMenu, homeMenu } from '../config/roleAccess.js';
 import { syncVetisMenu } from '../services/VetisMenuService.js';
 import { syncEtrnMenu } from '../services/EtrnMenuService.js';
 import { syncGisMtMenu } from '../services/GisMtMenuService.js';
@@ -71,8 +72,8 @@ class App {
 
     createMainLayout() {
         const mainSidebar = new Sidebar({
-            items: visibleMenuItems(MENU_ITEMS, false, false),
-            onSelect: (id) => this.router.navigate(id, this.bodyId),
+            items: visibleMenuItems(MENU_ITEMS, false, false, false, AuthService.getRole()),
+            onSelect: (id) => this.open(id),
             logo: "../../img/logo.svg",
             logoText: "FMU-API-CENTRAL"
         }).getView();
@@ -143,9 +144,14 @@ class App {
         this.initMainApp();
     }
 
+    open(id) {
+        const role = AuthService.getRole();
+        this.router.navigate(canSeeMenu(role, id) ? id : homeMenu(role), this.bodyId);
+    }
+
     initMainApp() {
         webix.ui(this.createMainLayout());
-        this.router.navigate("informationView", "body");
+        this.open(homeMenu(AuthService.getRole()));
         syncVetisMenu();
         syncEtrnMenu();
         syncGisMtMenu();

@@ -1,5 +1,6 @@
 using Application.Users.Services;
 using CSharpFunctionalExtensions;
+using Domain.Authentication;
 using Domain.Authentication.Interfaces;
 using Domain.Dto.Responces;
 using Domain.Entitys;
@@ -214,6 +215,82 @@ public class UsersManagerTests
         Assert.True(result.IsSuccess);
         Assert.Equal("h:secret1", repository.Store["u1"].Password);
         Assert.Equal("admin", repository.Store["u1"].Name);
+    }
+
+    /// <summary>
+    /// Новая учётка без роли становится пользователем.
+    /// </summary>
+    [Fact]
+    public async Task Create_без_роли_сохраняет_пользователя()
+    {
+        var repository = new FakeUserRepository();
+        var sut = new UsersManagerService(repository, new FakePasswordHasher());
+
+        var result = await sut.Create(new UserView
+        {
+            Id = "u1",
+            Name = "cashier",
+            Password = "secret"
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(UserRole.User, repository.Store["u1"].Role);
+    }
+
+    /// <summary>
+    /// Пустая роль в базе показывается как администратор.
+    /// </summary>
+    [Fact]
+    public async Task List_пустую_роль_показывает_как_администратора()
+    {
+        var repository = new FakeUserRepository();
+        repository.Store["u1"] = new UserEntity { Id = "u1", Name = "admin", Password = "p", Role = "" };
+        var sut = new UsersManagerService(repository, new FakePasswordHasher());
+
+        var result = await sut.List(1, 50);
+
+        Assert.Equal(UserRole.Administrator, Assert.Single(result.Content).Role);
+    }
+
+    /// <summary>
+    /// Последнего администратора нельзя понизить, пока нет другого.
+    /// </summary>
+    [Fact]
+    public async Task Update_не_снимает_роль_последнего_администратора()
+    {
+        var repository = new FakeUserRepository();
+        repository.Store["u1"] = new UserEntity { Id = "u1", Name = "admin", Password = "p", Role = UserRole.Administrator };
+        repository.Store["u2"] = new UserEntity { Id = "u2", Name = "user", Password = "p", Role = UserRole.User };
+        var sut = new UsersManagerService(repository, new FakePasswordHasher());
+
+        var result = await sut.Update(new UserView
+        {
+            Id = "u1",
+            Name = "admin",
+            Role = UserRole.User
+        });
+
+        Assert.True(result.IsFailure);
+        Assert.Contains("последнего администратора", result.Error);
+        Assert.Equal(UserRole.Administrator, repository.Store["u1"].Role);
+    }
+
+    /// <summary>
+    /// Последнего администратора нельзя удалить, даже если есть другие пользователи.
+    /// </summary>
+    [Fact]
+    public async Task Delete_последнего_администратора_запрещён()
+    {
+        var repository = new FakeUserRepository();
+        repository.Store["u1"] = new UserEntity { Id = "u1", Name = "admin", Password = "p" };
+        repository.Store["u2"] = new UserEntity { Id = "u2", Name = "user", Password = "p", Role = UserRole.User };
+        var sut = new UsersManagerService(repository, new FakePasswordHasher());
+
+        var result = await sut.Delete("u1");
+
+        Assert.True(result.IsFailure);
+        Assert.Contains("последнего администратора", result.Error);
+        Assert.True(repository.Store.ContainsKey("u1"));
     }
 
     private sealed class FakeUserRepository : IUserRepository

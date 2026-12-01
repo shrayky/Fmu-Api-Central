@@ -1,5 +1,7 @@
 import organizationService from '../../services/organizationService.js';
 import organizationElementView from './organizationElementView.js';
+import { AuthService } from '../../services/AuthService.js';
+import { canChangeOrganizations } from '../../config/roleAccess.js';
 import { formatGisMtStatus } from '../../utils/formatGisMtStatus.js';
 import { copyText } from '../../utils/copyText.js';
 
@@ -89,10 +91,14 @@ class OrganizationListView {
         };
     }
 
+    _canChange() {
+        return canChangeOrganizations(AuthService.getRole());
+    }
+
     _toolbar() {
-        return {
-            view: "toolbar",
-            elements: [
+        const elements = [];
+        if (this._canChange()) {
+            elements.push(
                 {
                     view: "button",
                     id: this.NAMES.addBtn,
@@ -108,7 +114,11 @@ class OrganizationListView {
                     width: 100,
                     click: () => this._delete(),
                     hotkey: "delete"
-                },
+                }
+            );
+        }
+
+        elements.push(
                 {
                     view: "button",
                     id: this.NAMES.refreshBtn,
@@ -144,7 +154,11 @@ class OrganizationListView {
                     click: () => this._goToPage(this.pageNumber + 1),
                     hotkey: "ctrl+right"
                 }
-            ]
+        );
+
+        return {
+            view: "toolbar",
+            elements
         };
     }
 
@@ -265,7 +279,10 @@ class OrganizationListView {
                         this._copyToken(cell.row);
                     }
                 },
-                onItemDblClick: (cell) => this._edit(cell.row)
+                onItemDblClick: (cell) => {
+                    if (this._canChange())
+                        this._edit(cell.row);
+                }
             }
         };
     }
@@ -403,6 +420,9 @@ class OrganizationListView {
     }
 
     _showAddDialog() {
+        if (!this._canChange())
+            return;
+
         this._disableHotkeys();
         organizationElementView.showDialog(
             {},
@@ -414,6 +434,9 @@ class OrganizationListView {
     }
 
     _edit(rowId) {
+        if (!this._canChange())
+            return;
+
         const record = $$(this.NAMES.dataTable).getItem(rowId);
         if (!record) {
             return;
@@ -433,6 +456,9 @@ class OrganizationListView {
     }
 
     async _delete() {
+        if (!this._canChange())
+            return;
+
         const recordId = $$(this.NAMES.dataTable).getSelectedId();
         if (!recordId) {
             webix.message({

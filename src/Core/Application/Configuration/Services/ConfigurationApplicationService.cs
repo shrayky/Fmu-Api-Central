@@ -2,6 +2,7 @@ using Application.Configuration.DTO;
 using Application.Configuration.Interfaces;
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Configuration;
 using Domain.Configuration.Constants;
 using Domain.Configuration.Interfaces;
@@ -81,7 +82,7 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
         }
     }
 
-    public async Task<Result> Update(string jsonConfiguration)
+    public async Task<Result> Update(string jsonConfiguration, string? role = null)
     {
         try
         {
@@ -113,8 +114,15 @@ public class ConfigurationApplicationService : IConfigurationApplicationService
             if (etrn.IsFailure)
                 return etrn;
 
-            parameters.VetisSettings.Endpoint = VetisEndpoints.Origin(parameters.VetisSettings.Endpoint);
             RestoreMaskedSecrets(parameters, current);
+
+            // Маски секретов уже восстановлены: иначе пароль базы выглядит изменённым.
+            // Площадка Ветис нормализуется ниже и в это сравнение не входит.
+            if (RoleAccess.DeniedSections(role, current, parameters).Count > 0)
+                return Result.Failure(RoleAccess.Denied);
+
+            parameters.VetisSettings.Endpoint = VetisEndpoints.Origin(parameters.VetisSettings.Endpoint);
+            RoleAccess.RestoreForbidden(role, current, parameters);
 
             return await _parametersService.Update(parameters)
                 ? Result.Success()

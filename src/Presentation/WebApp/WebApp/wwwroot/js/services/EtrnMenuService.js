@@ -1,5 +1,7 @@
 import { MENU_ITEMS } from '../config/menu.js';
 import { menuInsertIndex } from '../config/menuAvailability.js';
+import { canSeeMenu, roleFromAccessToken } from '../config/roleAccess.js';
+import { AuthService } from './AuthService.js';
 import { loadConfiguration } from './ConfigurationService.js';
 
 const SIDEBAR_ID = "mainSidebar";
@@ -12,13 +14,14 @@ export function setEtrnMenuVisible(enabled) {
     }
 
     const shown = sidebar.exists(ETRN_ID);
-    if (enabled && !shown) {
+    const visible = enabled && canSeeMenu(roleFromAccessToken(AuthService.getToken()), ETRN_ID);
+    if (visible && !shown) {
         const shownIds = Object.values(MENU_ITEMS).map((item) => item.id).filter((id) => sidebar.exists(id));
         const item = Object.values(MENU_ITEMS).find((entry) => entry.id === ETRN_ID);
         sidebar.add(item, menuInsertIndex(MENU_ITEMS, shownIds, ETRN_ID));
     }
 
-    if (!enabled && shown) {
+    if (!visible && shown) {
         sidebar.remove(ETRN_ID);
     }
 }

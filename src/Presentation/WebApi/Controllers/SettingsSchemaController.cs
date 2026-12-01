@@ -1,13 +1,16 @@
+using Domain.Authentication;
 using Domain.Entitys.SettingsSchema.Dto;
 using Domain.Entitys.SettingsSchema.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireMenu(AppMenu.SettingsSchemas)]
 public class SettingsSchemaController : ControllerBase
 {
     private readonly ISettingsSchemaManagerService _manager;

@@ -10,6 +10,7 @@ using Domain.GisMt;
 using Domain.Vetis;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
@@ -61,6 +62,7 @@ public class OrganizationController : ControllerBase
         => Ok(await _manager.List(page, pageSize));
 
     [HttpPost]
+    [RequireOrganizationChange]
     public async Task<IActionResult> Post([FromBody] OrganizationView data)
     {
         var createResult = await _manager.Create(data);
@@ -68,6 +70,7 @@ public class OrganizationController : ControllerBase
     }
 
     [HttpPut]
+    [RequireOrganizationChange]
     public async Task<IActionResult> Put([FromBody] OrganizationView data)
     {
         var updateResult = await _manager.Update(data);
@@ -75,6 +78,7 @@ public class OrganizationController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequireOrganizationChange]
     public async Task<IActionResult> Delete(string id)
     {
         var deleteResult = await _manager.Delete(id);

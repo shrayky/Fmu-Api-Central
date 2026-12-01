@@ -1,4 +1,6 @@
 import instanceMonitoringService from '../../services/instanceMonitoringService.js';
+import { AuthService } from '../../services/AuthService.js';
+import { canChangeInstances } from '../../config/roleAccess.js';
 import instanceGroupService from '../../services/instanceGroupService.js';
 import softwareUpdatesService from '../../services/softwareUpdatesService.js';
 import instanceElementView from './instanceElementView.js';
@@ -222,10 +224,14 @@ class InstanceListView {
         return view;
     }
 
+    _canChange() {
+        return canChangeInstances(AuthService.getRole());
+    }
+
     _toolbar() {
-        return {
-            view: "toolbar",
-            elements: [
+        const elements = [];
+        if (this._canChange()) {
+            elements.push(
                 {
                     view: "button",
                     id: this.NAMES.addBtn,
@@ -239,7 +245,11 @@ class InstanceListView {
                     value: this.LABELS.delete,
                     width: 100,
                     click: () => this._deleteInstance(),
-                },
+                }
+            );
+        }
+
+        elements.push(
                 {
                     view: "button",
                     id: this.NAMES.refreshBtn,
@@ -258,23 +268,7 @@ class InstanceListView {
                     view: "menu",
                     id: "instanceToolbarMenu",
                     autowidth:true,
-                    data: [
-                        {
-                            id: "reports",
-                            value: "Отчеты",
-                            submenu: [
-                                { id: "reports:list", value: this.LABELS.instancesReport },
-                            ]
-                        },
-                        {
-                            id: "actions",
-                            value: this.LABELS.actions,
-                            submenu: [
-                                { id: "actions:force-update", value: this.LABELS.forceInstall },
-                                { id: "actions:assign-group", value: this.LABELS.assignGroup },
-                            ]
-                        }
-                    ],
+                    data: this._toolbarMenu(),
                     on: {
                         onMenuItemClick: (id) => {
                             if (id === "reports:list") {
@@ -316,9 +310,38 @@ class InstanceListView {
                     width: 50,
                     disabled: true,
                     click: () => this._goToPage(this.pageNumber + 1),
-                },
+                }
+        );
+
+        return {
+            view: "toolbar",
+            elements
+        };
+    }
+
+    _toolbarMenu() {
+        const reports = {
+            id: "reports",
+            value: "Отчеты",
+            submenu: [
+                { id: "reports:list", value: this.LABELS.instancesReport },
             ]
         };
+
+        if (!this._canChange())
+            return [reports];
+
+        return [
+            reports,
+            {
+                id: "actions",
+                value: this.LABELS.actions,
+                submenu: [
+                    { id: "actions:force-update", value: this.LABELS.forceInstall },
+                    { id: "actions:assign-group", value: this.LABELS.assignGroup },
+                ]
+            }
+        ];
     }
 
     _filterSummary() {
@@ -470,7 +493,8 @@ class InstanceListView {
                         }
                     }
 
-                    this._editInstance(cell.row);
+                    if (this._canChange())
+                        this._editInstance(cell.row);
                 },
                 onAfterFilter: () => {
                     this._syncAutoRefreshState();
@@ -536,6 +560,9 @@ class InstanceListView {
     }
 
     async _deleteInstance() {
+        if (!this._canChange())
+            return;
+
         const recordId = $$(this.NAMES.dataTable).getSelectedId();
 
         if (!recordId) {
@@ -834,6 +861,8 @@ class InstanceListView {
     }
 
     _showAddDialog() {
+        if (!this._canChange())
+            return;
 
         this._disableHotkeys();
 
@@ -844,6 +873,9 @@ class InstanceListView {
     }
 
     _editInstance(rowId) {
+        if (!this._canChange())
+            return;
+
         const record = $$(this.NAMES.dataTable).getItem(rowId);
 
         if (!record) {
@@ -1215,6 +1247,9 @@ class InstanceListView {
 
     // Открывает диалог выбора пакета для принудительной установки.
     async _showForceUpdateDialog() {
+        if (!this._canChange())
+            return;
+
         const tokens = this._getSelectedInstanceIds();
         if (tokens.length === 0) {
             webix.message({
@@ -1325,6 +1360,9 @@ class InstanceListView {
 
     // Открывает диалог назначения группы отмеченным инстансам.
     async _showAssignGroupDialog() {
+        if (!this._canChange())
+            return;
+
         const tokens = this._getSelectedInstanceIds();
         if (tokens.length === 0) {
             webix.message({

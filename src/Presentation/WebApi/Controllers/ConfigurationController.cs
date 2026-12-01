@@ -1,8 +1,10 @@
 ﻿// Ignore Spelling: App
 
 using Application.Configuration.Interfaces;
+using Domain.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -32,14 +34,17 @@ namespace WebApi.Controllers
         public async Task<IActionResult> AppConfigurationUpload([FromBody] JsonDocument request)
         {
             var content = request.RootElement.GetProperty("Content").GetRawText();
-            var updated = await _configurationService.Update(content);
+            var updated = await _configurationService.Update(content, UserRole.From(User));
             if (updated.IsFailure)
-                return BadRequest(updated.Error);
+                return updated.Error == RoleAccess.Denied
+                    ? StatusCode(StatusCodes.Status403Forbidden)
+                    : BadRequest(updated.Error);
 
             return Content(content, "application/json");
         }
 
         [HttpGet("export")]
+        [RequireMenu(AppMenu.Service)]
         public async Task<IActionResult> ExportPortable(CancellationToken cancellationToken)
         {
             var result = await _configurationService.ExportPortable(cancellationToken);
@@ -52,6 +57,7 @@ namespace WebApi.Controllers
         }
 
         [HttpPost("import")]
+        [RequireMenu(AppMenu.Service)]
         public async Task<IActionResult> ImportPortable(IFormFile file, CancellationToken cancellationToken)
         {
             if (file == null || file.Length == 0)

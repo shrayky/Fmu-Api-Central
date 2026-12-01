@@ -26,15 +26,18 @@ namespace Authentication.Services
         public string GenerateToken(string login)
         {
             var jwtExpiresAt = DateTime.UtcNow.AddMinutes(_settings.LifetimeMinutes);
-            return GenerateJwtToken(login, jwtExpiresAt);
+            return GenerateJwtToken(login, jwtExpiresAt, UserRole.Administrator);
         }
 
         public Result<TokenPair> GenerateTokenPair(string login)
+            => GenerateTokenPair(login, UserRole.Administrator);
+
+        public Result<TokenPair> GenerateTokenPair(string login, string role)
         {
             var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(_settings.RefreshTokenLifetimeDays);
             var jwtExpiresAt = DateTime.UtcNow.AddMinutes(_settings.LifetimeMinutes);
 
-            var accessToken = GenerateJwtToken(login, jwtExpiresAt);
+            var accessToken = GenerateJwtToken(login, jwtExpiresAt, role);
 
             var refreshToken = GenerateRefreshToken(login);
 
@@ -46,6 +49,9 @@ namespace Authentication.Services
         }
 
         public Result<TokenPair> RefreshAccessToken(string refreshToken)
+            => RefreshAccessToken(refreshToken, UserRole.Administrator);
+
+        public Result<TokenPair> RefreshAccessToken(string refreshToken, string role)
         {
             var refreshLloginResult = _refreshTokenService.LoginByRefreshToken(refreshToken);
 
@@ -57,7 +63,7 @@ namespace Authentication.Services
 
             var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(_settings.RefreshTokenLifetimeDays);
             var jwtExpiresAt = DateTime.UtcNow.AddMinutes(_settings.LifetimeMinutes);
-            var accessToken = GenerateJwtToken(login, jwtExpiresAt);
+            var accessToken = GenerateJwtToken(login, jwtExpiresAt, role);
             var nextRefresh = GenerateRefreshToken(login);
             _refreshTokenService.SaveRefreshToken(nextRefresh, login, refreshTokenExpiresAt);
 
@@ -80,11 +86,12 @@ namespace Authentication.Services
             return new AgentAccessToken(WriteToken(claims, expires), expires);
         }
 
-        private string GenerateJwtToken(string login, DateTime expires)
+        private string GenerateJwtToken(string login, DateTime expires, string role)
         {
             var claims = new[]
             {
-                new Claim(ClaimTypes.Name, login)
+                new Claim(ClaimTypes.Name, login),
+                new Claim(UserRole.Claim, UserRole.Normalize(role))
             };
 
             return WriteToken(claims, expires);

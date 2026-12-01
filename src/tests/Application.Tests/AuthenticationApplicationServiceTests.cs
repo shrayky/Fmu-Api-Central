@@ -182,6 +182,62 @@ public class AuthenticationApplicationServiceTests
         Assert.Equal(1, tokens.GenerateCalls);
     }
 
+    /// <summary>
+    /// В токен попадает роль учётной записи, а не всегда администратор.
+    /// </summary>
+    [Fact]
+    public async Task Authenticate_передаёт_роль_в_токен()
+    {
+        var tokens = new FakeTokenService();
+        var credentials = new FakeUserCredentialService
+        {
+            User = new UserEntity
+            {
+                Name = "cashier",
+                Password = "h:secret",
+                Role = UserRole.User
+            }
+        };
+        var sut = CreateSut(
+            new FakeUserAuthenticationService { IsValid = true },
+            CreateAttemptService(),
+            credentials,
+            tokens);
+
+        var result = await sut.Authenticate("cashier", "secret");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(UserRole.User, tokens.LastRole);
+    }
+
+    /// <summary>
+    /// Обновление токена читает роль заново, чтобы смена роли не ждала выхода.
+    /// </summary>
+    [Fact]
+    public async Task RefreshToken_берёт_роль_из_базы()
+    {
+        var tokens = new FakeTokenService();
+        var credentials = new FakeUserCredentialService
+        {
+            User = new UserEntity
+            {
+                Name = "lead",
+                Password = "h:secret",
+                Role = UserRole.SupportManager
+            }
+        };
+        var sut = CreateSut(
+            new FakeUserAuthenticationService(),
+            CreateAttemptService(),
+            credentials,
+            tokens);
+
+        var result = await sut.RefreshToken("refresh");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(UserRole.SupportManager, tokens.LastRole);
+    }
+
     private static LoginAttemptService CreateAttemptService()
         => new(
             new MemoryCache(new MemoryCacheOptions()),
@@ -273,6 +329,7 @@ public class AuthenticationApplicationServiceTests
     private sealed class FakeTokenService : ITokenService
     {
         public int GenerateCalls { get; private set; }
+        public string? LastRole { get; private set; }
 
         public string GenerateToken(string login) => "access";
 
@@ -282,8 +339,20 @@ public class AuthenticationApplicationServiceTests
             return Result.Success(new TokenPair("access", "refresh", DateTime.UtcNow.AddHours(1)));
         }
 
+        public Result<TokenPair> GenerateTokenPair(string login, string role)
+        {
+            LastRole = role;
+            return GenerateTokenPair(login);
+        }
+
         public Result<TokenPair> RefreshAccessToken(string refreshToken)
             => Result.Success(new TokenPair("access", refreshToken, DateTime.UtcNow.AddHours(1)));
+
+        public Result<TokenPair> RefreshAccessToken(string refreshToken, string role)
+        {
+            LastRole = role;
+            return RefreshAccessToken(refreshToken);
+        }
 
         public bool ValidateRefreshToken(string refreshToken) => true;
 

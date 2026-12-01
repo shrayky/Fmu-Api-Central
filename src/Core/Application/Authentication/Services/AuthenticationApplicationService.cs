@@ -69,7 +69,7 @@ namespace Application.Authentication.Services
                 if ((await _parametersService.Value.Current()).Security.PasswordConfigured)
                     return Result.Failure<AuthenticationResult>(InvalidCredentialsMessage);
 
-                return IssueTokens(login);
+                return IssueTokens(login, UserRole.Administrator);
             }
 
             var userResult = await _userCredentialService.Value.GetUserByLogin(login);
@@ -82,12 +82,23 @@ namespace Application.Authentication.Services
                 return Result.Success(new AuthenticationResult { MustChangePassword = true });
             }
 
-            return IssueTokens(login);
+            return IssueTokens(login, UserRole.Normalize(userResult.Value.Role));
         }
 
-        public Result<AuthenticationResult> RefreshToken(string refreshToken)
+        public async Task<Result<AuthenticationResult>> RefreshToken(string refreshToken)
         {
-            var refreshResult = _tokenService.Value.RefreshAccessToken(refreshToken);
+            var loginResult = _refreshTokenService.Value.LoginByRefreshToken(refreshToken);
+            if (loginResult.IsFailure)
+            {
+                _logger.LogWarning("Неудачное обновление токена: {Error}", loginResult.Error);
+                return Result.Failure<AuthenticationResult>(loginResult.Error);
+            }
+
+            var roleResult = await RoleFor(loginResult.Value);
+            if (roleResult.IsFailure)
+                return Result.Failure<AuthenticationResult>(roleResult.Error);
+
+            var refreshResult = _tokenService.Value.RefreshAccessToken(refreshToken, roleResult.Value);
             if (refreshResult.IsFailure)
             {
                 _logger.LogWarning("Неудачное обновление токена: {Error}", refreshResult.Error);
@@ -144,9 +155,21 @@ namespace Application.Authentication.Services
             return Result.Success();
         }
 
-        private Result<AuthenticationResult> IssueTokens(string login)
+        private async Task<Result<string>> RoleFor(string login)
         {
-            var tokenResult = _tokenService.Value.GenerateTokenPair(login);
+            if (await _userAuthenticationService.Value.IsFallbackActive())
+                return Result.Success(UserRole.Administrator);
+
+            var userResult = await _userCredentialService.Value.GetUserByLogin(login);
+            if (userResult.IsFailure)
+                return Result.Failure<string>(userResult.Error);
+
+            return Result.Success(UserRole.Normalize(userResult.Value.Role));
+        }
+
+        private Result<AuthenticationResult> IssueTokens(string login, string role)
+        {
+            var tokenResult = _tokenService.Value.GenerateTokenPair(login, role);
 
             if (tokenResult.IsFailure)
             {

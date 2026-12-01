@@ -1,13 +1,16 @@
+using Domain.Authentication;
 using Domain.Entitys.AlertTemplates.Dto;
 using Domain.Entitys.AlertTemplates.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireMenu(AppMenu.Alerts)]
 public class AlertTemplatesController : ControllerBase
 {
     private readonly IAlertTemplateManager _manager;

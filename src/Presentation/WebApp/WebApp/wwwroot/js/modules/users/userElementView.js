@@ -1,6 +1,7 @@
 import { Text, PasswordBox } from '../../utils/ui.js';
 import { newUuid } from '../../utils/uuid.js';
 import usersService from '../../services/usersService.js';
+import { ROLE_OPTIONS, ROLES } from '../../config/roleAccess.js';
 
 class UserElementView {
     constructor() {
@@ -8,6 +9,7 @@ class UserElementView {
 
         this.LABELS = {
             name: "Имя",
+            role: "Роль",
             password: "Пароль",
             changePassword: "Сменить пароль",
             newPassword: "Новый пароль",
@@ -25,6 +27,7 @@ class UserElementView {
             windowId: "userElementWindow",
             formId: "userElementForm",
             name: "userName",
+            role: "userRole",
             password: "userPassword",
             changePasswordBtn: "userChangePasswordBtn",
             passwordWindowId: "userPasswordWindow",
@@ -48,7 +51,16 @@ class UserElementView {
                 this.NAMES.name,
                 editedData.name || "",
                 { required: true, invalidMessage: this.LABELS.invalidNameMessage }
-            )
+            ),
+            {
+                view: "richselect",
+                label: this.LABELS.role,
+                labelPosition: "top",
+                id: this.NAMES.role,
+                name: this.NAMES.role,
+                options: ROLE_OPTIONS,
+                value: editedData.role || (isNew ? ROLES.USER : ROLES.ADMINISTRATOR)
+            }
         ];
 
         if (isNew) {
@@ -130,6 +142,7 @@ class UserElementView {
         const data = {
             id: this.elementId,
             name: $$(this.NAMES.name).getValue(),
+            role: $$(this.NAMES.role).getValue(),
             password: isNew ? $$(this.NAMES.password).getValue() : ""
         };
 

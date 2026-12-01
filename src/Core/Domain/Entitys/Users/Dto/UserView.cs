@@ -13,6 +13,9 @@ public record UserView
     [JsonPropertyName("password")]
     public string Password { get; set; } = string.Empty;
 
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = string.Empty;
+
     [JsonPropertyName("isLastUser")]
     public bool IsLastUser { get; set; }
 }

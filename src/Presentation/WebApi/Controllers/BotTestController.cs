@@ -1,13 +1,16 @@
+using Domain.Authentication;
 using Domain.Bot;
 using Domain.Configuration.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
 [Authorize]
+[RequireMenu(AppMenu.Alerts)]
 public class BotTestController : ControllerBase
 {
     private readonly IParametersService _parametersService;

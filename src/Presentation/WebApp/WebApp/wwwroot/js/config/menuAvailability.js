@@ -1,5 +1,10 @@
-export function visibleMenuItems(menuItems, vetisEnabled, etrnEnabled = false, gisMtEnabled = false) {
+import { canSeeMenu } from "./roleAccess.js";
+
+export function visibleMenuItems(menuItems, vetisEnabled, etrnEnabled = false, gisMtEnabled = false, role = "Administrator") {
     return Object.values(menuItems).filter((item) => {
+        if (!canSeeMenu(role, item.id))
+            return false;
+
         if (item.requiresVetis && !vetisEnabled)
             return false;
 

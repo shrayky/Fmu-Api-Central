@@ -1,13 +1,16 @@
 using System.Text.Json;
 using Application.SoftwareUpdates.Interfaces;
+using Domain.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireMenu(AppMenu.SoftwareUpdates)]
 public class SoftwareUpdatesController : ControllerBase
 {
     private readonly ISoftwareUpdatesManagerService  _softwareUpdatesManagerService;

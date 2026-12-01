@@ -1,12 +1,15 @@
+using Domain.Authentication;
 using Domain.TrueApiIntegration.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireMenu(AppMenu.Service)]
 public class CryptoProLicenseController : ControllerBase
 {
     private readonly ICryptoProLicenseService _service;

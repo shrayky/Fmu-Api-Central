@@ -7,7 +7,9 @@ namespace Domain.Authentication.Interfaces
     {
         string GenerateToken(string login);
         Result<TokenPair> GenerateTokenPair(string login);
+        Result<TokenPair> GenerateTokenPair(string login, string role) => GenerateTokenPair(login);
         Result<TokenPair> RefreshAccessToken(string refreshToken);
+        Result<TokenPair> RefreshAccessToken(string refreshToken, string role) => RefreshAccessToken(refreshToken);
         bool ValidateRefreshToken(string refreshToken);
         AgentAccessToken GenerateAgentToken(string instanceId);
     }

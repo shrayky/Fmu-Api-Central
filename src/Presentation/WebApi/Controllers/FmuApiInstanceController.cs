@@ -5,6 +5,7 @@ using Domain.Entitys.Instance.Dto;
 using Domain.Entitys.Instance.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace WebApi.Controllers;
@@ -26,6 +27,7 @@ public class FmuApiInstanceController : ControllerBase
     }
     
     [HttpPut]
+    [RequireInstanceChange]
     public async Task<IActionResult> Put([FromBody] JsonDocument packet)
     {
         var informationPacket = packet.RootElement.GetRawText();
@@ -36,6 +38,7 @@ public class FmuApiInstanceController : ControllerBase
     }
 
     [HttpPost]
+    [RequireInstanceChange]
     public async Task<IActionResult> Post([FromBody] InstanceMonitoringInformation packet)
     {
         var createResult = await _managerService.CreateNew(packet);
@@ -44,6 +47,7 @@ public class FmuApiInstanceController : ControllerBase
     }
 
     [HttpDelete("{token}")]
+    [RequireInstanceChange]
     public async Task<IActionResult> Delete(string token)
     {
         var deleteResult = await _managerService.Delete(token);
@@ -66,6 +70,7 @@ public class FmuApiInstanceController : ControllerBase
     }
 
     [HttpPost("force-update")]
+    [RequireInstanceChange]
     public async Task<IActionResult> ForceUpdate([FromBody] ForceUpdateRequest request)
     {
         var result = await _managerService.AssignForcedUpdate(request.Tokens, request.UpdateId);
@@ -77,6 +82,7 @@ public class FmuApiInstanceController : ControllerBase
     /// Назначает выбранным инстансам группу. Пустой groupId снимает группу.
     /// </summary>
     [HttpPost("assign-group")]
+    [RequireInstanceChange]
     public async Task<IActionResult> AssignGroup([FromBody] GroupAssignRequest request)
     {
         var result = await _managerService.AssignGroup(request.Tokens, request.GroupId);
@@ -105,6 +111,7 @@ public class FmuApiInstanceController : ControllerBase
     }
 
     [HttpGet("{token}/checker-install-command")]
+    [RequireInstanceChange]
     public async Task<IActionResult> InstallCommand(string token)
     {
         var result = await _checkerDistribution.InstallCommand(token);

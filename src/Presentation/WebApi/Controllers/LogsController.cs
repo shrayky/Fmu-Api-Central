@@ -1,12 +1,15 @@
 ﻿using Application.Logs.Interfaces;
+using Domain.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
     [Authorize]
+    [RequireMenu(AppMenu.Logs)]
     public class LogsController : ControllerBase
     {
         private readonly ILogInfoService _logInfoService;

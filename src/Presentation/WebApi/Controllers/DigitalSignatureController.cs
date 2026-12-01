@@ -1,6 +1,8 @@
+using Domain.Authentication;
 using Domain.TrueApiIntegration.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Authorization;
 
 namespace WebApi.Controllers;
 
@@ -20,6 +22,7 @@ public class DigitalSignatureController : ControllerBase
     public IActionResult List() => Ok(_service.List());
 
     [HttpPost]
+    [RequireMenu(AppMenu.Service)]
     [RequestSizeLimit(2 * 1024 * 1024)]
     public IActionResult Install(IFormFile file)
     {
