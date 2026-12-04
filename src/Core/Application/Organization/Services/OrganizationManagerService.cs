@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Domain.AppState.Interfaces;
+using Domain.Authentication;
 using Domain.Attributes;
 using Domain.Configuration;
 using Domain.Dto.Responces;
@@ -27,6 +28,7 @@ public class OrganizationManagerService : IOrganizationManagerService
     private readonly IInstanceGroupRepository _instanceGroupRepository;
     private readonly IEtrnSyncStateRepository _etrnSync;
     private readonly ISalePointUsage _salePoints;
+    private readonly ICurrentVisibility _visibility;
 
     public OrganizationManagerService(
         IOrganizationRepository repository,
@@ -34,7 +36,8 @@ public class OrganizationManagerService : IOrganizationManagerService
         IApplicationState applicationState,
         IInstanceGroupRepository instanceGroupRepository,
         IEtrnSyncStateRepository etrnSync,
-        ISalePointUsage salePoints)
+        ISalePointUsage salePoints,
+        ICurrentVisibility? visibility = null)
     {
         _repository = repository;
         _trueApiAuthService = trueApiAuthService;
@@ -42,6 +45,7 @@ public class OrganizationManagerService : IOrganizationManagerService
         _instanceGroupRepository = instanceGroupRepository;
         _etrnSync = etrnSync;
         _salePoints = salePoints;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result> Create(OrganizationView data)
@@ -57,6 +61,10 @@ public class OrganizationManagerService : IOrganizationManagerService
         var exist = await _repository.GetById(prepared.Value.Id);
         if (exist.IsSuccess)
         {
+            var visible = await RequireOrganization(exist.Value.Id);
+            if (visible.IsFailure)
+                return visible;
+
             Apply(exist.Value, prepared.Value);
             return await _repository.Update(exist.Value);
         }
@@ -71,6 +79,10 @@ public class OrganizationManagerService : IOrganizationManagerService
         var prepared = Prepare(data);
         if (prepared.IsFailure)
             return prepared;
+
+        var visible = await RequireOrganization(prepared.Value.Id);
+        if (visible.IsFailure)
+            return visible;
 
         var exist = await _repository.GetById(prepared.Value.Id);
         if (exist.IsFailure)
@@ -96,6 +108,10 @@ public class OrganizationManagerService : IOrganizationManagerService
 
     public async Task<Result> Delete(string id)
     {
+        var visible = await RequireOrganization(id);
+        if (visible.IsFailure)
+            return visible;
+
         var exist = await _repository.GetById(id);
         if (exist.IsFailure)
             return Result.Failure(exist.Error);
@@ -109,7 +125,13 @@ public class OrganizationManagerService : IOrganizationManagerService
 
     public async Task<PaginatedResponse<OrganizationView>> List(int pageNumber, int pageSize)
     {
-        var entityList = await _repository.List(pageNumber, pageSize);
+        var scope = await _visibility.Current();
+        var entityList = scope.AllOrganizations
+            ? await _repository.List(pageNumber, pageSize)
+            : Page(
+                (await _repository.All()).Where(item => scope.AllowsOrganization(item.Id)).ToList(),
+                pageNumber,
+                pageSize);
 
         return new PaginatedResponse<OrganizationView>
         {
@@ -122,6 +144,31 @@ public class OrganizationManagerService : IOrganizationManagerService
         };
     }
 
+    private async Task<Result> RequireOrganization(string id)
+    {
+        var scope = await _visibility.Current();
+        return scope.AllowsOrganization(id)
+            ? Result.Success()
+            : Result.Failure(RoleAccess.Denied);
+    }
+
+    private static PaginatedResponse<OrganizationEntity> Page(
+        List<OrganizationEntity> items,
+        int pageNumber,
+        int pageSize)
+    {
+        var size = pageSize <= 0 ? 50 : pageSize;
+        var page = pageNumber <= 0 ? 1 : pageNumber;
+        return new PaginatedResponse<OrganizationEntity>
+        {
+            Content = items.Skip((page - 1) * size).Take(size).ToList(),
+            TotalCount = items.Count,
+            CurrentPage = page,
+            PageSize = size,
+            ListEnabled = true
+        };
+    }
+
     public async Task<Result<TrueApiTokenView>> Token(string inn)
     {
         var normalizedInn = NormalizeInn(inn);
@@ -131,6 +178,10 @@ public class OrganizationManagerService : IOrganizationManagerService
         var organization = await _repository.GetByInn(normalizedInn);
         if (organization.IsFailure)
             return Result.Failure<TrueApiTokenView>(organization.Error);
+
+        var visible = await RequireOrganization(organization.Value.Id);
+        if (visible.IsFailure)
+            return Result.Failure<TrueApiTokenView>(visible.Error);
 
         if (!organization.Value.TrueApiIntegrationSettings.Enable)
             return Result.Failure<TrueApiTokenView>("True API не включён для организации");

@@ -4,6 +4,10 @@ import { EtrnFilterBar } from "../../Presentation/WebApp/WebApp/wwwroot/js/modul
 
 const ALL = "__all__";
 
+// Строка отбора должна влезать в ноутбук 1366 px вместе с меню: иначе Webix прячет меню.
+const MIN_ROW_WIDTH = 1100;
+
+
 test("входящие ЭТрН открываются с отбором «Ожидает»", () => {
     const bar = new EtrnFilterBar({
         prefix: "etrnIncoming",
@@ -88,6 +92,26 @@ test("выбранная фирма открывает свои подключе
     finally {
         delete globalThis.$$;
     }
+});
+
+test("поля отбора ужимаются и не задают странице лишнюю ширину", () => {
+    const bar = new EtrnFilterBar({
+        prefix: "etrnIncoming",
+        organizations: [],
+        withStatus: true,
+        withJournalSearch: true,
+        withSalePoint: true,
+        onChange() {},
+    });
+    const elements = bar.config().elements;
+    const fields = elements.filter((element) => element.view !== "button");
+
+    assert.ok(fields.length >= 5);
+    for (const field of fields)
+        assert.equal(field.width, undefined, `${field.id}: фиксированная ширина не даёт строке ужаться`);
+
+    const minWidth = elements.reduce((sum, element) => sum + (element.minWidth || 0), 0);
+    assert.ok(minWidth <= MIN_ROW_WIDTH, `строка отбора просит минимум ${minWidth} px`);
 });
 
 function fakeSelect(value = "") {

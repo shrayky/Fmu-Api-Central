@@ -683,16 +683,24 @@ public sealed class SqliteGisMtMarkRepository : IGisMtMarkRepository
         int limit,
         string? expired,
         string? introduced,
-        DateTime utcNow)
+        DateTime utcNow,
+        IReadOnlyCollection<string>? organisationInns = null)
     {
         try
         {
             var size = Math.Max(1, limit);
             var where = new List<string> { "(m.gtin <> '' OR m.sgtin <> '')" };
             var inn = (organisationInn ?? "").Trim();
+            var inns = (organisationInns ?? [])
+                .Select(value => (value ?? "").Trim())
+                .Where(value => value.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             var group = (productGroup ?? "").Trim();
             var code = (search ?? "").Trim();
-            if (inn.Length > 0)
+            if (inns.Count > 0)
+                where.Add($"m.organisation_inn IN ({string.Join(", ", inns.Select((_, index) => "@inn" + index))})");
+            else if (inn.Length > 0)
                 where.Add("m.organisation_inn = @inn");
             if (group.Length > 0)
                 where.Add("m.product_group = @group");
@@ -725,6 +733,8 @@ public sealed class SqliteGisMtMarkRepository : IGisMtMarkRepository
                 LIMIT @limit
                 """;
             command.Parameters.AddWithValue("@inn", inn);
+            for (var index = 0; index < inns.Count; index++)
+                command.Parameters.AddWithValue("@inn" + index, inns[index]);
             command.Parameters.AddWithValue("@group", group);
             command.Parameters.AddWithValue("@code", code);
             command.Parameters.AddWithValue("@now", Format(utcNow));

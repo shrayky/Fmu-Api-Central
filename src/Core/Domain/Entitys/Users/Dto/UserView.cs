@@ -16,6 +16,12 @@ public record UserView
     [JsonPropertyName("role")]
     public string Role { get; set; } = string.Empty;
 
+    [JsonPropertyName("organizationIds")]
+    public List<string> OrganizationIds { get; set; } = [];
+
+    [JsonPropertyName("instanceGroupIds")]
+    public List<string> InstanceGroupIds { get; set; } = [];
+
     [JsonPropertyName("isLastUser")]
     public bool IsLastUser { get; set; }
 }

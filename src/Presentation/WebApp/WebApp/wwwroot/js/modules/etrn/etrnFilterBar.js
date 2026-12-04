@@ -1,3 +1,4 @@
+import { filterField } from '../../utils/filterLayout.js';
 import { etrnStatusLabel } from '../../utils/etrnFormat.js';
 import { salePointFilterOptions } from '../../utils/salePointFormat.js';
 import {
@@ -37,7 +38,7 @@ export class EtrnFilterBar {
             {
                 view: "richselect",
                 id: this.ids.organization,
-                width: 320,
+                ...filterField(320, 200),
                 value: ALL_FILTER_VALUE,
                 options: organizationOptions(this.organizations),
                 on: { onChange: (organizationId) => this._organizationChanged(organizationId) },
@@ -48,7 +49,7 @@ export class EtrnFilterBar {
             elements.push({
                 view: "richselect",
                 id: this.ids.salePoint,
-                width: 240,
+                ...filterField(240, 150),
                 value: ALL_FILTER_VALUE,
                 disabled: true,
                 options: [{ id: ALL_FILTER_VALUE, value: "Все точки" }],
@@ -59,7 +60,7 @@ export class EtrnFilterBar {
         elements.push({
             view: "richselect",
             id: this.ids.connection,
-            width: 320,
+            ...filterField(320, 200),
             value: ALL_FILTER_VALUE,
             disabled: true,
             options: [{ id: ALL_FILTER_VALUE, value: "Все подключения" }],
@@ -70,7 +71,7 @@ export class EtrnFilterBar {
             elements.push({
                 view: "richselect",
                 id: this.ids.status,
-                width: 200,
+                ...filterField(200, 140),
                 value: "Waiting",
                 options: [{ id: ALL_FILTER_VALUE, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: etrnStatusLabel({ status }) }))],
                 on: { onChange: () => this.onChange() },
@@ -82,7 +83,7 @@ export class EtrnFilterBar {
                 {
                     view: "text",
                     id: this.ids.number,
-                    width: 160,
+                    ...filterField(160, 110),
                     placeholder: "Номер",
                     clear: true,
                     on: {
@@ -93,7 +94,7 @@ export class EtrnFilterBar {
                 {
                     view: "text",
                     id: this.ids.consignor,
-                    width: 220,
+                    ...filterField(220, 140),
                     placeholder: "Поставщик",
                     clear: true,
                     on: {

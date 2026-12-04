@@ -17,6 +17,7 @@ namespace WebApi.Controllers;
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireVisibleOrganization]
 public class OrganizationController : ControllerBase
 {
     private readonly IOrganizationManagerService _manager;

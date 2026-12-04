@@ -1,9 +1,12 @@
 using System.Text;
 using Application.GisMt.Services;
+using Application.Organization.Services;
 using CSharpFunctionalExtensions;
+using Domain.Authentication;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.Entitys.SettingsSchema;
 using Domain.GisMt;
+using Domain.GisMt.Entity;
 using Domain.GisMt.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,7 +29,8 @@ public class GisMtController(
     IOrganizationRepository organizations,
     GisMtFilterService filters,
     GisMtWriteOffService writeOff,
-    GisMtJobStatus jobs) : ControllerBase
+    GisMtJobStatus jobs,
+    VisibleOrganizations visible) : ControllerBase
 {
     private const int PageSize = 50;
 
@@ -49,8 +53,12 @@ public class GisMtController(
     {
         var inn = organizationInn ?? string.Empty;
         var filter = status ?? string.Empty;
-        var documentsResult = await documents.Search(inn, filter, before, PageSize);
-        var receiptsResult = await receipts.Search(inn, filter, before, PageSize);
+        var window = await visible.Inns(inn);
+        if (window.None)
+            return EmptyRows<GisMtDocumentLine>();
+
+        var documentsResult = await SearchMany(window, inn, value => documents.Search(value, filter, before, PageSize));
+        var receiptsResult = await SearchMany(window, inn, value => receipts.Search(value, filter, before, PageSize));
         var page = GisMtDocumentPage.Open(
             Lines(documentsResult, document => new GisMtDocumentLine
             {
@@ -116,6 +124,8 @@ public class GisMtController(
             return NotFound();
 
         var document = loaded.Value!;
+        if (!await visible.AllowsInn(document.OrganisationInn))
+            return NotFound();
         var parties = GisMtDocumentParties.Parse(document.Body);
 
         return Ok(new
@@ -152,7 +162,7 @@ public class GisMtController(
             return BadRequest(loaded.Error);
 
         var receipt = loaded.Value;
-        if (receipt is null)
+        if (receipt is null || !await visible.AllowsInn(receipt.OrganisationInn))
             return NotFound();
 
         var card = await ReceiptCardView(receipt);
@@ -171,7 +181,7 @@ public class GisMtController(
             return BadRequest(loaded.Error);
 
         var receipt = loaded.Value;
-        if (receipt is null)
+        if (receipt is null || !await visible.AllowsInn(receipt.OrganisationInn))
             return NotFound();
 
         if (GisMtReceiptRules.CanSend(receipt))
@@ -200,7 +210,7 @@ public class GisMtController(
             return BadRequest(loaded.Error);
 
         var receipt = loaded.Value;
-        if (receipt is null)
+        if (receipt is null || !await visible.AllowsInn(receipt.OrganisationInn))
             return NotFound();
 
         if (receipt.Status != GisMtReceiptStatus.Sent || string.IsNullOrEmpty(receipt.GisMtDocumentId))
@@ -236,7 +246,7 @@ public class GisMtController(
             return BadRequest(loaded.Error);
 
         var receipt = loaded.Value;
-        if (receipt is null)
+        if (receipt is null || !await visible.AllowsInn(receipt.OrganisationInn))
             return NotFound();
 
         var finished = await writeOff.Finish(receipt);
@@ -259,7 +269,7 @@ public class GisMtController(
             return BadRequest(loaded.Error);
 
         var receipt = loaded.Value;
-        if (receipt is null)
+        if (receipt is null || !await visible.AllowsInn(receipt.OrganisationInn))
             return NotFound();
 
         var returned = await writeOff.ReturnToDraft(receipt);
@@ -371,10 +381,16 @@ public class GisMtController(
         var inn = organizationInn ?? string.Empty;
         var group = productGroup ?? string.Empty;
         var moment = DateTime.UtcNow;
+        var reportWindow = await visible.Inns(inn);
+        if (reportWindow.None)
+            return string.Equals(kind, "marks", StringComparison.OrdinalIgnoreCase)
+                ? Ok(new GisMtExpiredMarkPage { Rows = [], Total = 0, Skip = Math.Max(0, skip) })
+                : Ok(Array.Empty<GisMtExpiredTotal>());
 
         if (string.Equals(kind, "marks", StringComparison.OrdinalIgnoreCase))
         {
-            var page = await marks.ExpiredReportPage(inn, group, skip, limit, moment);
+            var pageInn = reportWindow.Unrestricted ? inn : reportWindow.Ids[0];
+            var page = await marks.ExpiredReportPage(pageInn, group, skip, limit, moment);
             if (page.IsFailure)
                 return BadRequest(page.Error);
 
@@ -388,11 +404,23 @@ public class GisMtController(
             });
         }
 
-        var totals = await marks.ExpiredTotals(inn, group, moment);
-        if (totals.IsFailure)
-            return BadRequest(totals.Error);
+        if (reportWindow.Unrestricted || reportWindow.Ids.Count == 1)
+        {
+            var totalsInn = reportWindow.Unrestricted ? inn : reportWindow.Ids[0];
+            var totals = await marks.ExpiredTotals(totalsInn, group, moment);
+            return totals.IsSuccess ? Ok(totals.Value) : BadRequest(totals.Error);
+        }
 
-        return Ok(totals.Value);
+        var combined = new List<GisMtExpiredTotal>();
+        foreach (var reportInn in reportWindow.Ids)
+        {
+            var part = await marks.ExpiredTotals(reportInn, group, moment);
+            if (part.IsFailure)
+                return BadRequest(part.Error);
+            combined.AddRange(part.Value);
+        }
+
+        return Ok(combined);
     }
 
     /// <summary>
@@ -408,10 +436,17 @@ public class GisMtController(
         [FromQuery] string? formedAt,
         CancellationToken cancellationToken)
     {
-        var rows = await marks.ExpiredReportGroup(
-            organizationInn ?? string.Empty,
-            productGroup ?? string.Empty,
-            DateTime.UtcNow);
+        var fileInn = organizationInn ?? string.Empty;
+        var fileWindow = await visible.Inns(fileInn);
+        if (fileWindow.None)
+            return NotFound();
+
+        var rows = fileWindow.Unrestricted || fileWindow.Ids.Count == 1
+            ? await marks.ExpiredReportGroup(
+                fileWindow.Unrestricted ? fileInn : fileWindow.Ids[0],
+                productGroup ?? string.Empty,
+                DateTime.UtcNow)
+            : await ExpiredRows(fileWindow.Ids, productGroup ?? string.Empty);
 
         if (rows.IsFailure)
             return BadRequest(rows.Error);
@@ -442,6 +477,84 @@ public class GisMtController(
         return text.Length <= 200 ? text : text[..200];
     }
 
+    private static OkObjectResult EmptyRows<T>() =>
+        new(new GisMtRowsPage<T> { Rows = [] });
+
+    private static async Task<Result<List<T>>> SearchMany<T>(
+        OrganizationWindow window,
+        string requested,
+        Func<string, Task<Result<List<T>>>> search)
+    {
+        if (window.Unrestricted)
+            return await search(requested);
+
+        var rows = new List<T>();
+        foreach (var inn in window.Ids)
+        {
+            var part = await search(inn);
+            if (part.IsFailure)
+                return part;
+
+            rows.AddRange(part.Value);
+        }
+
+        return Result.Success(rows);
+    }
+
+    private async Task<Result<List<GisMtMarkEntity>>> ExpiredRows(IReadOnlyList<string> inns, string productGroup)
+    {
+        var rows = new List<GisMtMarkEntity>();
+        foreach (var inn in inns)
+        {
+            var part = await marks.ExpiredReportGroup(inn, productGroup, DateTime.UtcNow);
+            if (part.IsFailure)
+                return part;
+
+            rows.AddRange(part.Value);
+        }
+
+        return Result.Success(rows);
+    }
+
+    private async Task<Result<GisMtRowsPage<GisMtRequestEntity>>> RequestPages(
+        IReadOnlyList<string> inns,
+        int skip,
+        int limit)
+    {
+        var merged = new List<GisMtRequestEntity>();
+        var width = Math.Max(0, skip) + Math.Max(1, limit);
+        foreach (var inn in inns)
+        {
+            var part = await requests.Page(new GisMtRequestQuery
+            {
+                OrganizationId = inn,
+                Skip = 0,
+                Limit = width
+            });
+            if (part.IsFailure)
+                return Result.Failure<GisMtRowsPage<GisMtRequestEntity>>(part.Error);
+
+            merged.AddRange(part.Value.Rows);
+        }
+
+        var page = merged
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenBy(item => item.Id, StringComparer.Ordinal)
+            .Skip(Math.Max(0, skip))
+            .Take(Math.Max(1, limit) + 1)
+            .ToList();
+        var hasMore = page.Count > limit;
+        if (hasMore)
+            page.RemoveAt(page.Count - 1);
+
+        return Result.Success(new GisMtRowsPage<GisMtRequestEntity>
+        {
+            Rows = page,
+            Skip = Math.Max(0, skip),
+            HasMore = hasMore
+        });
+    }
+
     /// <summary>
     /// Остатки организации. Продолжение — закладка предыдущей страницы. Название приходит соединением с каталогом.
     /// </summary>
@@ -456,15 +569,21 @@ public class GisMtController(
         [FromQuery] int limit = PageSize)
     {
         var now = DateTime.UtcNow;
+        var markInn = organizationInn ?? string.Empty;
+        var markWindow = await visible.Inns(markInn);
+        if (markWindow.None)
+            return EmptyRows<GisMtMarkRow>();
+
         var page = await marks.List(
-            organizationInn ?? string.Empty,
+            markWindow.Unrestricted ? markInn : markWindow.Ids.Count == 1 ? markWindow.Ids[0] : string.Empty,
             productGroup ?? string.Empty,
             search ?? string.Empty,
             bookmark,
             limit,
             expired,
             introduced,
-            now);
+            now,
+            markWindow.Unrestricted || markWindow.Ids.Count <= 1 ? null : markWindow.Ids);
 
         if (page.IsFailure)
             return BadRequest(page.Error);
@@ -523,12 +642,19 @@ public class GisMtController(
         [FromQuery] int skip = 0,
         [FromQuery] int limit = 50)
     {
-        var result = await requests.Page(new GisMtRequestQuery
-        {
-            OrganizationId = organizationInn ?? string.Empty,
-            Skip = skip,
-            Limit = limit
-        });
+        var requestInn = organizationInn ?? string.Empty;
+        var requestWindow = await visible.Inns(requestInn);
+        if (requestWindow.None)
+            return EmptyRows<GisMtRequestRow>();
+
+        var result = requestWindow.Unrestricted || requestWindow.Ids.Count == 1
+            ? await requests.Page(new GisMtRequestQuery
+            {
+                OrganizationId = requestWindow.Unrestricted ? requestInn : requestWindow.Ids[0],
+                Skip = skip,
+                Limit = limit
+            })
+            : await RequestPages(requestWindow.Ids, skip, limit);
 
         if (result.IsFailure)
             return BadRequest(result.Error);
@@ -564,7 +690,7 @@ public class GisMtController(
             return BadRequest(result.Error);
 
         var request = result.Value;
-        if (request is null)
+        if (request is null || !await visible.AllowsInn(request.OrganizationId))
             return NotFound();
 
         return Ok(new
@@ -586,9 +712,11 @@ public class GisMtController(
     /// («Выполняется с 12:47: …»), фаза нужна экрану для подсветки строки.
     /// </summary>
     [HttpGet("jobs")]
-    public IActionResult JobList()
+    public async Task<IActionResult> JobList()
     {
+        var jobWindow = await visible.Inns("");
         var rows = jobs.Current()
+            .Where(line => jobWindow.Unrestricted || jobWindow.Ids.Contains(line.Inn))
             .Select(line => new
             {
                 line.Inn,

@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Etrn;
 using Domain.Etrn.Xml;
 using Domain.Entitys.Organization;
@@ -34,15 +35,18 @@ public sealed class EtrnIncomingQueryService
     private readonly IEtrnIncomingRepository _incoming;
     private readonly IOrganizationRepository _organizations;
     private readonly IEtrnSyncStateRepository _syncStates;
+    private readonly ICurrentVisibility _visibility;
 
     public EtrnIncomingQueryService(
         IEtrnIncomingRepository incoming,
         IOrganizationRepository organizations,
-        IEtrnSyncStateRepository syncStates)
+        IEtrnSyncStateRepository syncStates,
+        ICurrentVisibility? visibility = null)
     {
         _incoming = incoming;
         _organizations = organizations;
         _syncStates = syncStates;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result<EtrnRowsPage<EtrnIncomingRow>>> ListAsync(
@@ -72,7 +76,19 @@ public sealed class EtrnIncomingQueryService
             OnlyWithoutSalePoint = onlyWithout
         };
 
-        var fetched = await _incoming.List(filter, offset, size + 1);
+        var window = (await _visibility.Current()).Organizations(organizationId);
+        var fetched = await VisibleRead.Page(
+            window,
+            offset,
+            size + 1,
+            (organization, skip, limit) =>
+            {
+                if (organization is not null)
+                    filter.OrganizationId = organization;
+                return _incoming.List(filter, skip, limit);
+            },
+            item => item.SortAt,
+            item => item.Id);
         if (fetched.IsFailure)
             return Result.Failure<EtrnRowsPage<EtrnIncomingRow>>(fetched.Error);
 
@@ -94,6 +110,9 @@ public sealed class EtrnIncomingQueryService
         if (found.IsFailure)
             return Result.Failure<EtrnIncomingView>(found.Error);
         if (found.Value == null)
+            return Result.Failure<EtrnIncomingView>("Документ не найден.");
+
+        if (!(await _visibility.Current()).AllowsOrganization(found.Value.OrganizationId))
             return Result.Failure<EtrnIncomingView>("Документ не найден.");
 
         var organizations = await _organizations.All();
@@ -132,9 +151,11 @@ public sealed class EtrnIncomingQueryService
 
     public async Task<List<EtrnFilterOrganization>> FiltersAsync()
     {
+        var scope = await _visibility.Current();
         var organizations = await _organizations.All();
         var result = new List<EtrnFilterOrganization>();
-        foreach (var item in organizations.Where(item => (item.EtrnConnections ?? []).Count > 0))
+        foreach (var item in organizations.Where(item =>
+                     scope.AllowsOrganization(item.Id) && (item.EtrnConnections ?? []).Count > 0))
         {
             var organization = new EtrnFilterOrganization { Id = item.Id, Name = item.Name };
             organization.SalePoints = (item.SalePoints ?? [])
@@ -272,11 +293,16 @@ public sealed class EtrnRequestQueryService
 {
     private readonly IEtrnRequestRepository _requests;
     private readonly IOrganizationRepository _organizations;
+    private readonly ICurrentVisibility _visibility;
 
-    public EtrnRequestQueryService(IEtrnRequestRepository requests, IOrganizationRepository organizations)
+    public EtrnRequestQueryService(
+        IEtrnRequestRepository requests,
+        IOrganizationRepository organizations,
+        ICurrentVisibility? visibility = null)
     {
         _requests = requests;
         _organizations = organizations;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result<EtrnRowsPage<EtrnRequestRow>>> ListAsync(
@@ -287,14 +313,24 @@ public sealed class EtrnRequestQueryService
     {
         var offset = EtrnPaging.Skip(skip);
         var size = EtrnPaging.Limit(limit);
-        var fetched = await _requests.List(
-            new EtrnRequestFilter
-            {
-                OrganizationId = organizationId ?? "",
-                ConnectionId = connectionId ?? ""
-            },
+        var filter = new EtrnRequestFilter
+        {
+            OrganizationId = organizationId ?? "",
+            ConnectionId = connectionId ?? ""
+        };
+        var window = (await _visibility.Current()).Organizations(organizationId);
+        var fetched = await VisibleRead.Page(
+            window,
             offset,
-            size + 1);
+            size + 1,
+            (organization, pageSkip, limit) =>
+            {
+                if (organization is not null)
+                    filter.OrganizationId = organization;
+                return _requests.List(filter, pageSkip, limit);
+            },
+            item => item.CreatedAt,
+            item => item.Id);
         if (fetched.IsFailure)
             return Result.Failure<EtrnRowsPage<EtrnRequestRow>>(fetched.Error);
 
@@ -309,6 +345,9 @@ public sealed class EtrnRequestQueryService
         if (found.IsFailure)
             return Result.Failure<EtrnRequestView>(found.Error);
         if (found.Value == null)
+            return Result.Failure<EtrnRequestView>("Запрос не найден.");
+
+        if (!(await _visibility.Current()).AllowsOrganization(found.Value.OrganizationId))
             return Result.Failure<EtrnRequestView>("Запрос не найден.");
 
         var organizations = await _organizations.All();

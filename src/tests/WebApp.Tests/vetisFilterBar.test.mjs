@@ -4,6 +4,10 @@ import { VetisFilterBar } from "../../Presentation/WebApp/WebApp/wwwroot/js/modu
 
 const ALL = "__all__";
 
+// Строка отбора должна влезать в ноутбук 1366 px вместе с меню: иначе Webix прячет меню.
+const MIN_ROW_WIDTH = 1100;
+
+
 test("входящие открываются с отбором «Не принят»", () => {
     const bar = new VetisFilterBar({
         prefix: "vetisIncoming",
@@ -93,6 +97,26 @@ test("выбранная фирма открывает свои предприя
     finally {
         delete globalThis.$$;
     }
+});
+
+test("поля отбора ужимаются и не задают странице лишнюю ширину", () => {
+    const bar = new VetisFilterBar({
+        prefix: "vetisIncoming",
+        organizations: [],
+        withStatus: true,
+        withVsd: true,
+        withSalePoint: true,
+        onChange() {},
+    });
+    const elements = bar.config().elements;
+    const fields = elements.filter((element) => element.view !== "button");
+
+    assert.ok(fields.length >= 5);
+    for (const field of fields)
+        assert.equal(field.width, undefined, `${field.id}: фиксированная ширина не даёт строке ужаться`);
+
+    const minWidth = elements.reduce((sum, element) => sum + (element.minWidth || 0), 0);
+    assert.ok(minWidth <= MIN_ROW_WIDTH, `строка отбора просит минимум ${minWidth} px`);
 });
 
 function fakeSelect(value = "") {

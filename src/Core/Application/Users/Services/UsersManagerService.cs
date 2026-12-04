@@ -117,6 +117,8 @@ public class UsersManagerService : IUsersManagerService
                 Name = entity.Name,
                 Password = string.Empty,
                 Role = UserRole.Normalize(entity.Role),
+                OrganizationIds = Ids(entity.OrganizationIds),
+                InstanceGroupIds = Ids(entity.InstanceGroupIds),
                 IsLastUser = entityList.TotalCount <= 1
             })
         };
@@ -137,6 +139,8 @@ public class UsersManagerService : IUsersManagerService
 
         entity.Name = data.Name.Trim();
         entity.Role = roleResult.Value;
+        entity.OrganizationIds = Ids(data.OrganizationIds);
+        entity.InstanceGroupIds = Ids(data.InstanceGroupIds);
         if (!string.IsNullOrWhiteSpace(data.Password))
         {
             var passwordResult = ValidateNewPassword(data.Password);
@@ -173,8 +177,17 @@ public class UsersManagerService : IUsersManagerService
         Name = data.Name.Trim(),
         Password = _passwordHasher.Hash(data.Password.Trim()),
         Role = UserRole.ForCreate(data.Role).Value,
+        OrganizationIds = Ids(data.OrganizationIds),
+        InstanceGroupIds = Ids(data.InstanceGroupIds),
         MustChangePassword = false
     };
+
+    private static List<string> Ids(IEnumerable<string>? ids) =>
+        (ids ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     private static int AdministratorCount(IEnumerable<UserEntity> users)
         => users.Count(user => UserRole.IsAdministrator(user.Role));

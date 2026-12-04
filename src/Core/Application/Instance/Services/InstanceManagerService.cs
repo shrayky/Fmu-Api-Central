@@ -1,6 +1,7 @@
 using Application.SoftwareUpdates.Interfaces;
 using CSharpFunctionalExtensions;
 using Domain.AppState.Interfaces;
+using Domain.Authentication;
 using Domain.Attributes;
 using Domain.Configuration.Interfaces;
 using Domain.Configuration.Options;
@@ -43,6 +44,7 @@ public class InstanceManagerService : IInstanceManagerService
     private readonly IParametersService _parametersService;
     private readonly IOrganizationRepository _organizationRepository;
     private readonly IApplicationState _applicationState;
+    private readonly ICurrentVisibility _visibility;
 
     public InstanceManagerService(ILogger<IInstanceManagerService> logger, IInstanceRepository instanceRepository,
         IInstanceGroupRepository instanceGroupRepository,
@@ -50,7 +52,8 @@ public class InstanceManagerService : IInstanceManagerService
         IServiceProvider serviceProvider, IMarksCheckStatisticRepository marksCheckStatisticRepository,
         IParametersService parametersService,
         IOrganizationRepository organizationRepository,
-        IApplicationState applicationState)
+        IApplicationState applicationState,
+        ICurrentVisibility? visibility = null)
     {
         _logger = logger;
         _instanceRepository = instanceRepository;
@@ -65,6 +68,7 @@ public class InstanceManagerService : IInstanceManagerService
         _parametersService = parametersService;
         _organizationRepository = organizationRepository;
         _applicationState = applicationState;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result<FmuApiCentralResponse>> UpdateFmuApiInstanceInformation(string instanceData, bool markLegacyAccess = false)
@@ -192,8 +196,10 @@ public class InstanceManagerService : IInstanceManagerService
         InstanceListFilter filter)
     {
         filter = NormalizeFilter(filter);
-
-        var answer = await _instanceRepository.List(pageNumber, pageSize, filter);
+        var scope = await _visibility.Current();
+        var answer = scope.AllGroups
+            ? await _instanceRepository.List(pageNumber, pageSize, filter)
+            : await ListedByGroups(pageNumber, pageSize, filter, scope);
 
         if (answer.IsFailure)
         {
@@ -247,7 +253,13 @@ public class InstanceManagerService : IInstanceManagerService
 
     public async Task<bool> CreateNew(InstanceMonitoringInformation instance)
     {
+        var scope = await _visibility.Current();
+        if (!scope.AllowsGroup(instance.Group?.Id))
+            return false;
+
         var existInstance = await _instanceRepository.ByToken(instance.Token);
+        if (existInstance.IsSuccess && !scope.AllowsGroup(existInstance.Value.GroupId))
+            return false;
 
         InstanceEntity entity = new()
         {
@@ -283,6 +295,9 @@ public class InstanceManagerService : IInstanceManagerService
     public async Task<Result> Delete(string token)
     {
         var entitySearch = await _instanceRepository.ByToken(token);
+        if (entitySearch.IsSuccess && !await CanSee(entitySearch.Value))
+            return Result.Failure(RoleAccess.Denied);
+
         var nodeId = entitySearch.IsSuccess ? entitySearch.Value.Id : token;
 
         var statsResult = await _marksCheckStatisticRepository.DeleteByNodeId(nodeId);
@@ -302,7 +317,7 @@ public class InstanceManagerService : IInstanceManagerService
     {
         var entitySearch = await _instanceRepository.ByToken(token);
 
-        if (entitySearch.IsFailure)
+        if (entitySearch.IsFailure || !await CanSee(entitySearch.Value))
             return string.Empty;
 
         var settings = await JsonHelpers.SerializeAsync(entitySearch.Value.Settings);
@@ -318,7 +333,7 @@ public class InstanceManagerService : IInstanceManagerService
     public async Task MarkLegacyAccess(string token)
     {
         var entitySearch = await _instanceRepository.ByToken(token);
-        if (entitySearch.IsFailure)
+        if (entitySearch.IsFailure || !await CanSee(entitySearch.Value))
             return;
 
         entitySearch.Value.LastLegacyAccessUtc = DateTime.UtcNow;
@@ -331,6 +346,9 @@ public class InstanceManagerService : IInstanceManagerService
 
         if (entitySearch.IsFailure)
             return Result.Failure($"Узел с id {token} не найден");
+
+        if (!await CanSee(entitySearch.Value))
+            return Result.Failure(RoleAccess.Denied);
 
         entitySearch.Value.SettingsModified = false;
 
@@ -345,6 +363,9 @@ public class InstanceManagerService : IInstanceManagerService
 
         if (entitySearch.IsFailure)
             return Result.Failure<SoftwareUpdateFileDownload>(entitySearch.Error);
+
+        if (!await CanSee(entitySearch.Value))
+            return Result.Failure<SoftwareUpdateFileDownload>(RoleAccess.Denied);
 
         var entity = entitySearch.Value;
 
@@ -411,7 +432,9 @@ public class InstanceManagerService : IInstanceManagerService
             foreach (var token in tokens.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var instanceSearch = await _instanceRepository.ByToken(token);
-                if (instanceSearch.IsFailure || !OsArchMatches(instanceSearch.Value.NodeInformation, update))
+                if (instanceSearch.IsFailure
+                    || !await CanSee(instanceSearch.Value)
+                    || !OsArchMatches(instanceSearch.Value.NodeInformation, update))
                 {
                     skipped++;
                     continue;
@@ -454,6 +477,10 @@ public class InstanceManagerService : IInstanceManagerService
                 return Result.Failure<GroupAssignResult>("Не выбраны инстансы");
 
             var targetGroupId = groupId?.Trim() ?? string.Empty;
+            var scope = await _visibility.Current();
+            if (!scope.AllowsGroup(targetGroupId) && !string.IsNullOrEmpty(targetGroupId))
+                return Result.Failure<GroupAssignResult>(RoleAccess.Denied);
+
             InstanceGroupEntity? group = null;
 
             if (!string.IsNullOrEmpty(targetGroupId))
@@ -471,7 +498,7 @@ public class InstanceManagerService : IInstanceManagerService
             foreach (var token in tokens.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var instanceSearch = await _instanceRepository.ByToken(token);
-                if (instanceSearch.IsFailure)
+                if (instanceSearch.IsFailure || !scope.AllowsGroup(instanceSearch.Value.GroupId))
                 {
                     skipped++;
                     continue;
@@ -588,6 +615,57 @@ public class InstanceManagerService : IInstanceManagerService
             return filter;
 
         return filter with { GroupId = string.Empty, WithoutGroup = true };
+    }
+
+    private async Task<Result<PaginatedResponse<InstanceEntity>>> ListedByGroups(
+        int pageNumber,
+        int pageSize,
+        InstanceListFilter filter,
+        VisibilityScope scope)
+    {
+        if (filter.WithoutGroup ||
+            (!string.IsNullOrEmpty(filter.GroupId) && !scope.AllowsGroup(filter.GroupId)))
+        {
+            return Result.Success(InstancePage([], pageNumber, pageSize));
+        }
+
+        var ids = string.IsNullOrEmpty(filter.GroupId)
+            ? scope.GroupIds.ToList()
+            : new List<string> { filter.GroupId };
+        var loaded = await _instanceRepository.ByGroupIds(ids);
+        if (loaded.IsFailure)
+            return Result.Failure<PaginatedResponse<InstanceEntity>>(loaded.Error);
+
+        var matched = loaded.Value
+            .Where(instance => InstanceListMatch.Fits(instance, filter))
+            .OrderBy(instance => instance.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(instance => instance.Id, StringComparer.Ordinal)
+            .ToList();
+
+        return Result.Success(InstancePage(matched, pageNumber, pageSize));
+    }
+
+    private static PaginatedResponse<InstanceEntity> InstancePage(
+        List<InstanceEntity> items,
+        int pageNumber,
+        int pageSize)
+    {
+        var size = pageSize <= 0 ? 50 : pageSize;
+        var page = pageNumber <= 0 ? 1 : pageNumber;
+        return new PaginatedResponse<InstanceEntity>
+        {
+            Content = items.Skip((page - 1) * size).Take(size).ToList(),
+            TotalCount = items.Count,
+            CurrentPage = page,
+            PageSize = size,
+            ListEnabled = true
+        };
+    }
+
+    private async Task<bool> CanSee(InstanceEntity instance)
+    {
+        var scope = await _visibility.Current();
+        return scope.AllowsGroup(instance.GroupId);
     }
 
     private async Task<bool> AutoUpdateAllowed(InstanceEntity instance)

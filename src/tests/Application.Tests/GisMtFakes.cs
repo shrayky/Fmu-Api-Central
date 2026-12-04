@@ -600,11 +600,18 @@ public sealed class StubGisMtMarkRepository : IGisMtMarkRepository
         int limit,
         string? expired,
         string? introduced,
-        DateTime utcNow)
+        DateTime utcNow,
+        IReadOnlyCollection<string>? organisationInns = null)
     {
         var code = (search ?? "").Trim();
+        var inns = organisationInns?
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .ToHashSet(StringComparer.Ordinal);
         var matched = Store.Values
-            .Where(mark => string.IsNullOrEmpty(organisationInn) || mark.OrganisationInn == organisationInn)
+            .Where(mark => inns is { Count: > 0 }
+                ? inns.Contains(mark.OrganisationInn)
+                : string.IsNullOrEmpty(organisationInn) || mark.OrganisationInn == organisationInn)
             .Where(mark => string.IsNullOrEmpty(productGroup) || mark.ProductGroup == productGroup)
             .Where(mark => code.Length == 0
                 || string.Equals(mark.SGtin, code, StringComparison.Ordinal)

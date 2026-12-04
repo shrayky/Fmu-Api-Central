@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.Vetis;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,11 +12,16 @@ public sealed class VetisApplicationService
 {
     private readonly IVetisApplicationRepository _applications;
     private readonly IOrganizationRepository _organizations;
+    private readonly ICurrentVisibility _visibility;
 
-    public VetisApplicationService(IVetisApplicationRepository applications, IOrganizationRepository organizations)
+    public VetisApplicationService(
+        IVetisApplicationRepository applications,
+        IOrganizationRepository organizations,
+        ICurrentVisibility? visibility = null)
     {
         _applications = applications;
         _organizations = organizations;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result<VetisRowsPage<VetisApplicationRow>>> ListAsync(
@@ -31,8 +37,23 @@ public sealed class VetisApplicationService
             OrganizationId = organizationId ?? "",
             EnterpriseGuid = enterpriseGuid ?? ""
         };
-
-        var fetched = await _applications.List(filter, offset, size + 1);
+        var window = (await _visibility.Current()).Organizations(organizationId);
+        var fetched = await VisibleRead.Page(
+            window,
+            offset,
+            size + 1,
+            (organization, skipRows, limit) => _applications.List(
+                organization is null
+                    ? filter
+                    : new VetisApplicationFilter
+                    {
+                        OrganizationId = organization,
+                        EnterpriseGuid = filter.EnterpriseGuid
+                    },
+                skipRows,
+                limit),
+            item => item.CreatedAt,
+            item => item.Id);
         if (fetched.IsFailure)
             return Result.Failure<VetisRowsPage<VetisApplicationRow>>(fetched.Error);
 
@@ -48,6 +69,9 @@ public sealed class VetisApplicationService
             return Result.Failure<VetisApplicationView>(found.Error);
 
         if (found.Value == null)
+            return Result.Failure<VetisApplicationView>("Заявка не найдена.");
+
+        if (!(await _visibility.Current()).AllowsOrganization(found.Value.OrganizationId))
             return Result.Failure<VetisApplicationView>("Заявка не найдена.");
 
         var directory = new VetisDirectory(await _organizations.All());

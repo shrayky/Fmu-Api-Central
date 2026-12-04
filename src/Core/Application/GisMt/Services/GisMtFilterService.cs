@@ -1,4 +1,5 @@
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.GisMt;
@@ -10,16 +11,20 @@ namespace Application.GisMt.Services;
 /// Справочник отборов раздела «ГИС МТ»: фирмы, у которых есть что показать, и их товарные группы.
 /// Список собирается на сервере: общий каталог организаций отдаёт фирмы без интеграции и режется
 /// размером страницы, а отбор должен показывать ровно те фирмы, по которым есть документы и остатки.
-/// Доступные пользователю организации ограничиваются здесь же, когда появится разделение по пользователям.
+/// Список организаций учётки применяется здесь: пустой ИНН запроса иначе читает все фирмы.
 /// </summary>
 [AutoRegisterService(ServiceLifetime.Scoped)]
-public class GisMtFilterService(IOrganizationRepository organizations)
+public class GisMtFilterService(IOrganizationRepository organizations, ICurrentVisibility? visibility = null)
 {
+    private readonly ICurrentVisibility _visibility = visibility ?? UnrestrictedVisibility.Instance;
+
     public async Task<List<GisMtFilterOrganization>> Filters()
     {
+        var scope = await _visibility.Current();
         var all = await organizations.All();
 
         return all
+            .Where(organization => scope.AllowsOrganization(organization.Id))
             .Where(Configured)
             // Пустой ИНН не отличает одну организацию от другой: отбор по нему выбрал бы сразу все такие фирмы.
             .Where(organization => !string.IsNullOrWhiteSpace(organization.Inn))

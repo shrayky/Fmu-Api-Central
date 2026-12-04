@@ -58,6 +58,8 @@ builder.Services.AddConfigureLogger(appSettings.LoggerSettings);
 builder.Services.AddCouchDb(appSettings.DatabaseConnection);
 builder.Services.AddGisMtMarks();
 builder.Services.AddApplicationServices();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentVisibility, WebApi.Authorization.HttpCurrentVisibility>();
 builder.Services.AddHttpClient(MarkingCalendarService.HttpClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);

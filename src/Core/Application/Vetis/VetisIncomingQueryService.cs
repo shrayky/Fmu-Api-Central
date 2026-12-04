@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.Vetis;
@@ -20,11 +21,16 @@ public sealed class VetisIncomingQueryService
 
     private readonly IVetisIncomingRepository _incoming;
     private readonly IOrganizationRepository _organizations;
+    private readonly ICurrentVisibility _visibility;
 
-    public VetisIncomingQueryService(IVetisIncomingRepository incoming, IOrganizationRepository organizations)
+    public VetisIncomingQueryService(
+        IVetisIncomingRepository incoming,
+        IOrganizationRepository organizations,
+        ICurrentVisibility? visibility = null)
     {
         _incoming = incoming;
         _organizations = organizations;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result<VetisRowsPage<VetisIncomingRow>>> ListAsync(
@@ -62,7 +68,17 @@ public sealed class VetisIncomingQueryService
                 OnlyWithoutSalePoint = onlyWithout
             };
 
-        var fetched = await _incoming.List(filter, offset, size + 1);
+        var window = (await _visibility.Current()).Organizations(organizationId);
+        var fetched = await VisibleRead.Page(
+            window,
+            offset,
+            size + 1,
+            (organization, skipRows, limit) => _incoming.List(
+                organization is null ? filter : WithOrganization(filter, organization),
+                skipRows,
+                limit),
+            item => item.SortAt,
+            item => item.Id);
         if (fetched.IsFailure)
             return Result.Failure<VetisRowsPage<VetisIncomingRow>>(fetched.Error);
 
@@ -80,6 +96,9 @@ public sealed class VetisIncomingQueryService
             return Result.Failure<VetisIncomingView>(found.Error);
 
         if (found.Value == null)
+            return Result.Failure<VetisIncomingView>("Документ не найден.");
+
+        if (!(await _visibility.Current()).AllowsOrganization(found.Value.OrganizationId))
             return Result.Failure<VetisIncomingView>("Документ не найден.");
 
         var organizations = await _organizations.All();
@@ -143,9 +162,10 @@ public sealed class VetisIncomingQueryService
     private async Task<List<VetisFilterOrganization>> DirectoryAsync(
         IReadOnlyDictionary<(string OrganizationId, string Guid), int> counts)
     {
+        var scope = await _visibility.Current();
         var organizations = await _organizations.All();
         return organizations
-            .Where(item => item.VetisSettings.Enable)
+            .Where(item => scope.AllowsOrganization(item.Id) && item.VetisSettings.Enable)
             .Select(item =>
             {
                 var enterprises = item.VetisSettings.Enterprises
@@ -183,6 +203,17 @@ public sealed class VetisIncomingQueryService
                 StringComparer.OrdinalIgnoreCase.GetHashCode(value.OrganizationId ?? ""),
                 StringComparer.OrdinalIgnoreCase.GetHashCode(value.Guid ?? ""));
     }
+
+    private static VetisIncomingFilter WithOrganization(VetisIncomingFilter source, string organizationId) =>
+        new()
+        {
+            OrganizationId = organizationId,
+            EnterpriseGuid = source.EnterpriseGuid,
+            Status = source.Status,
+            VsdUuid = source.VsdUuid,
+            SalePointUid = source.SalePointUid,
+            OnlyWithoutSalePoint = source.OnlyWithoutSalePoint
+        };
 
     private static string NormalizeVsdUuid(string value)
     {

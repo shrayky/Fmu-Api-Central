@@ -1,6 +1,7 @@
 using Application.Etrn;
 using Application.Tests.Fakes;
 using CSharpFunctionalExtensions;
+using Domain.Authentication;
 using Domain.Etrn;
 using Domain.Entitys.Organization;
 
@@ -219,6 +220,43 @@ public class EtrnIncomingQueryServiceTests
         var point = Assert.Single(view.Value.SalePoints);
         Assert.Equal("p1", point.Uid);
         Assert.Equal("Склад", point.Name);
+    }
+
+    /// <summary>
+    /// Пустой отбор организации при заполненном списке не возвращает чужие документы.
+    /// </summary>
+    [Fact]
+    public async Task Пустой_отбор_не_показывает_чужую_организацию()
+    {
+        var incoming = new MemoryEtrnIncoming();
+        incoming.Store["a"] = new EtrnIncomingDocumentEntity
+        {
+            Id = "a",
+            OrganizationId = "o1",
+            Number = "1",
+            SortAt = 2,
+            Status = EtrnDocumentStatus.Waiting
+        };
+        incoming.Store["b"] = new EtrnIncomingDocumentEntity
+        {
+            Id = "b",
+            OrganizationId = "o2",
+            Number = "2",
+            SortAt = 5,
+            Status = EtrnDocumentStatus.Waiting
+        };
+        var query = new EtrnIncomingQueryService(
+            incoming,
+            new MemoryOrganizationRepository(),
+            new MemoryEtrnSyncStates(),
+            new FixedVisibility(VisibilityScope.From(["o1"], [])));
+
+        var page = await query.ListAsync("", "", "", "", "", 0, 50);
+        var hidden = await query.GetAsync("b");
+
+        Assert.True(page.IsSuccess, page.IsFailure ? page.Error : "");
+        Assert.Equal("1", Assert.Single(page.Value.Rows).Number);
+        Assert.True(hidden.IsFailure);
     }
 
     private static OrganizationEntity Organization() => new()

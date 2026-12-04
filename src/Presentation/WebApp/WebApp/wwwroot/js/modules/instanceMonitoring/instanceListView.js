@@ -453,7 +453,7 @@ class InstanceListView {
                 {
                     id: this.NAMES.instanceVersion,
                     header: [this.LABELS.instanceVersion],
-                    width: 120
+                    width: 140
                 },
                 {
                     id: "localModules",

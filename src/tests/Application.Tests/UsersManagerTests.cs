@@ -238,6 +238,34 @@ public class UsersManagerTests
     }
 
     /// <summary>
+    /// Пустые таблицы видимости сохраняются пустыми: это «видеть все», а не «ничего».
+    /// </summary>
+    [Fact]
+    public async Task Create_сохраняет_списки_видимости_без_пустых_строк()
+    {
+        var repository = new FakeUserRepository();
+        var sut = new UsersManagerService(repository, new FakePasswordHasher());
+
+        var result = await sut.Create(new UserView
+        {
+            Id = "u1",
+            Name = "cashier",
+            Password = "secret",
+            OrganizationIds = [" org-1 ", ""],
+            InstanceGroupIds = ["group-1", "group-1"]
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("org-1", Assert.Single(repository.Store["u1"].OrganizationIds));
+        Assert.Equal("group-1", Assert.Single(repository.Store["u1"].InstanceGroupIds));
+
+        var listed = await sut.List(1, 50);
+        var user = Assert.Single(listed.Content);
+        Assert.Equal("org-1", Assert.Single(user.OrganizationIds));
+        Assert.Equal("group-1", Assert.Single(user.InstanceGroupIds));
+    }
+
+    /// <summary>
     /// Пустая роль в базе показывается как администратор.
     /// </summary>
     [Fact]

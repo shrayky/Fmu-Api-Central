@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Application.Organization.Services;
+using Domain.Authentication;
 using CSharpFunctionalExtensions;
 using Domain.AppState.Interfaces;
 using Domain.Configuration;
@@ -46,6 +47,23 @@ public class OrganizationManagerServiceTests
         Assert.Equal(SecretMask.Placeholder, view.TrueApiIntegrationSettings.Password);
         Assert.Equal("true-api-secret", repository.Store["o1"].TrueApiIntegrationSettings.Password);
         Assert.Equal("thumbprint", view.TrueApiIntegrationSettings.DigitalSignature);
+    }
+
+    /// <summary>
+    /// Заполненный список организаций оставляет в странице только выбранные.
+    /// </summary>
+    [Fact]
+    public async Task List_прячет_организации_вне_списка()
+    {
+        var repository = new FakeOrganizationRepository();
+        repository.Store["a"] = new OrganizationEntity { Id = "a", Name = "А" };
+        repository.Store["b"] = new OrganizationEntity { Id = "b", Name = "Б" };
+        var sut = CreateSut(repository, visibility: new FixedVisibility(VisibilityScope.From(["a"], [])));
+
+        var result = await sut.List(1, 50);
+
+        Assert.Equal("a", Assert.Single(result.Content).Id);
+        Assert.Equal(1, result.TotalCount);
     }
 
     /// <summary>
@@ -1052,14 +1070,16 @@ public class OrganizationManagerServiceTests
         FakeOrganizationRepository repository,
         FakeGroupRepository? groups = null,
         FakeEtrnSync? sync = null,
-        FakeSalePointUsage? usage = null)
+        FakeSalePointUsage? usage = null,
+        ICurrentVisibility? visibility = null)
         => new(
             repository,
             new FakeTrueApiAuthService(),
             new FakeApplicationState(),
             groups ?? new FakeGroupRepository(),
             sync ?? new FakeEtrnSync(),
-            usage ?? new FakeSalePointUsage());
+            usage ?? new FakeSalePointUsage(),
+            visibility);
 
     private sealed class FakeGroupRepository : IInstanceGroupRepository
     {

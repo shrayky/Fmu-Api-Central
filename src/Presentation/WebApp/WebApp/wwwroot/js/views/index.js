@@ -92,6 +92,11 @@ class App {
             ]
         }
 
+        // Раскладка помечена responsive, иначе Webix растягивает её шире окна. Прятать ячейки
+        // при этом нельзя: первой он прячет меню, и на узком окне пропадают все разделы.
+        mainSidebar.responsiveCell = false;
+        mainBody.responsiveCell = false;
+
         const layout = this.isMobile()
             ?
             {

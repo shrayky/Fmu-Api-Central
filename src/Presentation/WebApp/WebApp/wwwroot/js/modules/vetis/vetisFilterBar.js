@@ -1,3 +1,4 @@
+import { filterField } from '../../utils/filterLayout.js';
 import { incomingStatusLabel, vetisCountLabel } from '../../utils/vetisFormat.js';
 import { salePointFilterOptions } from '../../utils/salePointFormat.js';
 import {
@@ -41,7 +42,7 @@ export class VetisFilterBar {
             {
                 view: "richselect",
                 id: this.ids.organization,
-                width: 320,
+                ...filterField(320, 200),
                 value: ALL_FILTER_VALUE,
                 options: this._organizationOptions(),
                 on: { onChange: (organizationId) => this._organizationChanged(organizationId) },
@@ -52,7 +53,7 @@ export class VetisFilterBar {
             elements.push({
                 view: "richselect",
                 id: this.ids.salePoint,
-                width: 240,
+                ...filterField(240, 150),
                 value: ALL_FILTER_VALUE,
                 disabled: true,
                 options: [{ id: ALL_FILTER_VALUE, value: "Все точки" }],
@@ -64,7 +65,7 @@ export class VetisFilterBar {
             {
                 view: "richselect",
                 id: this.ids.enterprise,
-                width: 320,
+                ...filterField(320, 200),
                 value: ALL_FILTER_VALUE,
                 disabled: true,
                 options: [{ id: ALL_FILTER_VALUE, value: "Все предприятия" }],
@@ -76,7 +77,7 @@ export class VetisFilterBar {
             elements.push({
                 view: "richselect",
                 id: this.ids.status,
-                width: 200,
+                ...filterField(200, 140),
                 value: "notAccepted",
                 options: [{ id: ALL_FILTER_VALUE, value: "Все статусы" }, ...STATUSES.map((status) => ({ id: status, value: incomingStatusLabel(status) }))],
                 on: { onChange: () => this.onChange() },
@@ -87,7 +88,7 @@ export class VetisFilterBar {
             elements.push({
                 view: "text",
                 id: this.ids.vsd,
-                width: 320,
+                ...filterField(320, 200),
                 placeholder: "GUID ВСД",
                 clear: true,
                 on: {

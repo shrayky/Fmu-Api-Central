@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Domain.Attributes;
+using Domain.Authentication;
 using Domain.Bot;
 using Domain.Configuration.Interfaces;
 using Domain.Dto.Responces;
@@ -26,6 +27,7 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
     private readonly ISettingsSchemaRepository _settingsSchemaRepository;
     private readonly IParametersService _parametersService;
     private readonly IMessageServiceFactory _messageServiceFactory;
+    private readonly ICurrentVisibility _visibility;
 
     public InstanceGroupManagerService(
         IInstanceGroupRepository repository,
@@ -33,7 +35,8 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
         IInstanceManagerService instanceManagerService,
         ISettingsSchemaRepository settingsSchemaRepository,
         IParametersService parametersService,
-        IMessageServiceFactory messageServiceFactory)
+        IMessageServiceFactory messageServiceFactory,
+        ICurrentVisibility? visibility = null)
     {
         _repository = repository;
         _instanceRepository = instanceRepository;
@@ -41,6 +44,7 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
         _settingsSchemaRepository = settingsSchemaRepository;
         _parametersService = parametersService;
         _messageServiceFactory = messageServiceFactory;
+        _visibility = visibility ?? UnrestrictedVisibility.Instance;
     }
 
     public async Task<Result> Create(InstanceGroupView data)
@@ -53,6 +57,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
         if (exist.IsSuccess)
         {
+            var visible = await RequireGroups([exist.Value.Id]);
+            if (visible.IsFailure)
+                return visible;
+
             Apply(exist.Value, data);
             return await _repository.Update(exist.Value);
         }
@@ -64,6 +72,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<Result> Update(InstanceGroupView data)
     {
+        var visible = await RequireGroups([data.Id]);
+        if (visible.IsFailure)
+            return visible;
+
         data.AlertChannel ??= AlertChannel.Disabled();
         if (data.AlertChannel.IsEnabled && data.AlertChannel.ChatId == 0)
             return Result.Failure("ID чата не может быть 0");
@@ -78,6 +90,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<Result> Delete(string id)
     {
+        var visible = await RequireGroups([id]);
+        if (visible.IsFailure)
+            return visible;
+
         var clearLinks = await _instanceRepository.ClearGroupLink(id);
         if (clearLinks.IsFailure)
             return Result.Failure($"Ошибка очистки ссылок на группу {id}: {clearLinks.Error}");
@@ -91,7 +107,13 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<PaginatedResponse<InstanceGroupView>> List(int pageNumber, int pageSize)
     {
-        var entityList = await _repository.List(pageNumber, pageSize);
+        var scope = await _visibility.Current();
+        var entityList = scope.AllGroups
+            ? await _repository.List(pageNumber, pageSize)
+            : Page(
+                (await _repository.All()).Where(item => scope.AllowsGroup(item.Id)).ToList(),
+                pageNumber,
+                pageSize);
         var counts = await CountInstancesByGroup();
         var schemaNames = await ResolveSchemaNames(entityList.Content.Select(entity => entity.SettingsSchemaId));
 
@@ -116,6 +138,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
         if (groupIds == null || groupIds.Count == 0)
             return Result.Failure<ForceUpdateResult>("Не выбраны группы");
 
+        var visible = await RequireGroups(groupIds);
+        if (visible.IsFailure)
+            return Result.Failure<ForceUpdateResult>(visible.Error);
+
         if (string.IsNullOrWhiteSpace(updateId))
             return Result.Failure<ForceUpdateResult>("Не указан идентификатор обновления");
 
@@ -139,6 +165,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
     {
         if (groupIds == null || groupIds.Count == 0)
             return Result.Failure<ForceUpdateResult>("Не выбраны группы");
+
+        var visible = await RequireGroups(groupIds);
+        if (visible.IsFailure)
+            return Result.Failure<ForceUpdateResult>(visible.Error);
 
         var groups = await _repository.ByListId(groupIds.ToList());
         if (groups.Count == 0)
@@ -199,9 +229,12 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<List<GroupLink>> AllLinks()
     {
+        var scope = await _visibility.Current();
         var groups = await _repository.All();
 
-        return groups.Select(group => new GroupLink
+        return groups
+            .Where(group => scope.AllowsGroup(group.Id))
+            .Select(group => new GroupLink
         {
             Id = group.Id,
             Name = group.Name
@@ -227,6 +260,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<Result> SaveCheckerSettings(string groupId, byte[] content)
     {
+        var visible = await RequireGroups([groupId]);
+        if (visible.IsFailure)
+            return visible;
+
         if (string.IsNullOrWhiteSpace(groupId))
             return Result.Failure(CheckerSettingsAttachment.GroupNotFoundMessage);
 
@@ -245,6 +282,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<Result> DeleteCheckerSettings(string groupId)
     {
+        var visible = await RequireGroups([groupId]);
+        if (visible.IsFailure)
+            return visible;
+
         if (string.IsNullOrWhiteSpace(groupId))
             return Result.Failure(CheckerSettingsAttachment.GroupNotFoundMessage);
 
@@ -257,6 +298,10 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
 
     public async Task<Result<bool>> HasCheckerSettings(string groupId)
     {
+        var visible = await RequireGroups([groupId]);
+        if (visible.IsFailure)
+            return Result.Failure<bool>(visible.Error);
+
         if (string.IsNullOrWhiteSpace(groupId))
             return Result.Failure<bool>(CheckerSettingsAttachment.GroupNotFoundMessage);
 
@@ -344,5 +389,30 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
         }
 
         return counts;
+    }
+
+    private async Task<Result> RequireGroups(IEnumerable<string> ids)
+    {
+        var scope = await _visibility.Current();
+        return ids.All(scope.AllowsGroup)
+            ? Result.Success()
+            : Result.Failure(RoleAccess.Denied);
+    }
+
+    private static PaginatedResponse<InstanceGroupEntity> Page(
+        List<InstanceGroupEntity> items,
+        int pageNumber,
+        int pageSize)
+    {
+        var size = pageSize <= 0 ? 50 : pageSize;
+        var page = pageNumber <= 0 ? 1 : pageNumber;
+        return new PaginatedResponse<InstanceGroupEntity>
+        {
+            Content = items.Skip((page - 1) * size).Take(size).ToList(),
+            TotalCount = items.Count,
+            CurrentPage = page,
+            PageSize = size,
+            ListEnabled = true
+        };
     }
 }

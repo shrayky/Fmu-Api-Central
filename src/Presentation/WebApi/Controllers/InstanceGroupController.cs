@@ -13,6 +13,7 @@ namespace WebApi.Controllers;
 [ApiController]
 [Route("/api/[controller]")]
 [Authorize]
+[RequireVisibleGroup]
 public class InstanceGroupController : ControllerBase
 {
     private readonly IInstanceGroupManagerService _manager;

@@ -128,6 +128,7 @@ public interface IGisMtMarkRepository
     /// <summary>
     /// Страница остатков. Пустая закладка — с начала списка; ответная продолжает выборку по дате загрузки и id.
     /// Ошибка чтения — отказ: пустая страница значит, что строк нет.
+    /// Непустой organisationInns сужает выборку этими ИНН: пустой organisationInn иначе читает все фирмы.
     /// </summary>
     Task<Result<GisMtRowsPage<GisMtMarkEntity>>> List(
         string organisationInn,
@@ -137,5 +138,6 @@ public interface IGisMtMarkRepository
         int limit,
         string? expired,
         string? introduced,
-        DateTime utcNow);
+        DateTime utcNow,
+        IReadOnlyCollection<string>? organisationInns = null);
 }
