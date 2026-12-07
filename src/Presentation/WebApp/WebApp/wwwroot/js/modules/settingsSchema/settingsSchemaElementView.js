@@ -2,11 +2,13 @@ import { Text, Number as NumberField, CheckBox } from '../../utils/ui.js';
 import { newUuid } from '../../utils/uuid.js';
 import settingsSchemaService from '../../services/settingsSchemaService.js';
 import { hasGroupSetting } from './hasGroupSetting.js';
+import { missingProductGroups } from './missingProductGroups.js';
 
 class SettingsSchemaElementView {
     constructor() {
         this.elementId = "";
         this.defaults = null;
+        this._hotkeys = null;
 
         this.LABELS = {
             formTitle: "Схема настроек",
@@ -29,6 +31,8 @@ class SettingsSchemaElementView {
             help: "?",
             helpTitle: "Флажки товарных групп",
             addMapping: "Добавить",
+            pickTitle: "Добавить товарную группу",
+            nothingToAdd: "Больше нечего добавить",
             removeMapping: "Удалить",
             fillDefaults: "Заполнить по умолчанию",
             onlyWithSettings: "Только с настройкой",
@@ -42,6 +46,12 @@ class SettingsSchemaElementView {
 
         this.NAMES = {
             windowId: "settingsSchemaWindow",
+            saveButton: "settingsSchemaSave",
+            cancelButton: "settingsSchemaCancel",
+            pickWindow: "settingsSchemaGroupPick",
+            pickTable: "settingsSchemaGroupPickTable",
+            pickAddButton: "settingsSchemaGroupPickAdd",
+            pickCancelButton: "settingsSchemaGroupPickCancel",
             formId: "settingsSchemaElement",
             name: "settingsSchemaName",
             cdnRequestTimeout: "settingsSchemaCdnTimeout",
@@ -87,6 +97,14 @@ class SettingsSchemaElementView {
             width: 1200,
             position: "center",
             head: this.LABELS.formTitle,
+            on: {
+                onDestruct: () => {
+                    const pick = $$(this.NAMES.pickWindow);
+                    if (pick)
+                        pick.destructor();
+                    this._clearHotkeys();
+                }
+            },
             body: {
                 view: "form",
                 id: this.NAMES.formId,
@@ -139,6 +157,8 @@ class SettingsSchemaElementView {
                 ]
             }
         }).show();
+
+        this._setHotkeys(this._schemaHotkeys());
 
         setTimeout(() => {
             const nameField = $$(this.NAMES.name);
@@ -280,25 +300,127 @@ class SettingsSchemaElementView {
     }
 
     _addMapping() {
+        const missing = missingProductGroups(
+            this.defaults?.gisMtProductMappings || [],
+            this._takenAtolCodes()
+        );
+        if (missing.length === 0) {
+            webix.message(this.LABELS.nothingToAdd);
+            return;
+        }
+
+        this._openGroupPick(missing);
+    }
+
+    _takenAtolCodes() {
+        const table = $$(this.NAMES.mappingTable);
+        const codes = [];
+        if (!table)
+            return codes;
+
+        table.data.each((item) => {
+            const code = this._toInt(item.atolCode);
+            if (code)
+                codes.push(code);
+        }, null, true);
+
+        return codes;
+    }
+
+    _openGroupPick(rows) {
+        if ($$(this.NAMES.pickWindow))
+            $$(this.NAMES.pickWindow).destructor();
+
+        this._setHotkeys(this._pickHotkeys());
+
+        webix.ui({
+            view: "window",
+            id: this.NAMES.pickWindow,
+            modal: true,
+            width: 640,
+            position: "center",
+            head: this.LABELS.pickTitle,
+            on: {
+                onDestruct: () => this._restoreSchemaHotkeys()
+            },
+            body: {
+                rows: [
+                    {
+                        view: "datatable",
+                        id: this.NAMES.pickTable,
+                        select: "row",
+                        multiselect: "touch",
+                        height: 360,
+                        columns: [
+                            { id: "atolCode", header: this.LABELS.atolCode, width: 110 },
+                            { id: "trueApiGroupId", header: this.LABELS.trueApiGroupId, width: 110 },
+                            {
+                                id: "name",
+                                header: this.LABELS.mappingName,
+                                fillspace: true,
+                                template: (row) => webix.template.escape(row.name ?? "")
+                            }
+                        ],
+                        data: rows.map((row) => this._toRow(row))
+                    },
+                    {
+                        cols: [
+                            {},
+                            {
+                                view: "button",
+                                id: this.NAMES.pickAddButton,
+                                value: this.LABELS.addMapping,
+                                width: 140,
+                                click: () => this._confirmGroupPick()
+                            },
+                            {
+                                view: "button",
+                                id: this.NAMES.pickCancelButton,
+                                value: this.LABELS.cancelButton,
+                                width: 140,
+                                click: () => $$(this.NAMES.pickWindow).close()
+                            }
+                        ]
+                    }
+                ]
+            }
+        }).show();
+
+        const pick = $$(this.NAMES.pickTable);
+        const first = pick?.getFirstId();
+        if (first)
+            pick.select(first);
+    }
+
+    _confirmGroupPick() {
+        const pick = $$(this.NAMES.pickTable);
+        const raw = pick?.getSelectedId(true);
+        const selected = raw == null ? [] : [].concat(raw);
+        if (!selected.length)
+            return;
+
         const toggle = $$(this.NAMES.onlyWithSettings);
         if (toggle && toggle.getValue())
             toggle.setValue(0);
 
         const table = $$(this.NAMES.mappingTable);
-        const id = webix.uid();
-        table.add({
-            id,
-            atolCode: 0,
-            trueApiGroupId: 0,
-            name: "",
-            checkSmp: false,
-            checkMrp: false,
-            checkExpireDate: false,
-            haveExpireDate: false,
-            forbidSaleByExpireDate: false
-        });
-        table.select(id);
-        table.showItem(id);
+        let lastId = null;
+        for (const rowId of selected) {
+            const item = pick.getItem(rowId);
+            if (!item)
+                continue;
+
+            const row = this._toRow(item);
+            table.add(row);
+            lastId = row.id;
+        }
+
+        if (lastId) {
+            table.select(lastId);
+            table.showItem(lastId);
+        }
+
+        $$(this.NAMES.pickWindow).close();
     }
 
     _removeMapping() {
@@ -424,12 +546,13 @@ class SettingsSchemaElementView {
                 {},
                 {
                     view: "button",
+                    id: this.NAMES.saveButton,
                     value: this.LABELS.createButton,
-                    click: () => this._send(onSuccess),
-                    hotkey: "alt+enter"
+                    click: () => this._send(onSuccess)
                 },
                 {
                     view: "button",
+                    id: this.NAMES.cancelButton,
                     value: this.LABELS.cancelButton,
                     click: () => {
                         if (onClose) {
@@ -437,8 +560,7 @@ class SettingsSchemaElementView {
                         }
 
                         $$(this.NAMES.windowId).close();
-                    },
-                    hotkey: "esc"
+                    }
                 }
             ]
         };
@@ -554,6 +676,67 @@ class SettingsSchemaElementView {
         }
 
         return true;
+    }
+
+    _schemaHotkeys() {
+        return [
+            {
+                key: "esc",
+                handler: () => this._clickHotkeyButton(this.NAMES.cancelButton, this.NAMES.windowId)
+            },
+            {
+                key: "alt+enter",
+                handler: () => this._clickHotkeyButton(this.NAMES.saveButton, this.NAMES.windowId)
+            }
+        ];
+    }
+
+    _pickHotkeys() {
+        return [
+            {
+                key: "esc",
+                handler: () => this._clickHotkeyButton(this.NAMES.pickCancelButton, this.NAMES.pickWindow)
+            },
+            {
+                key: "alt+enter",
+                handler: () => this._clickHotkeyButton(this.NAMES.pickAddButton, this.NAMES.pickWindow)
+            }
+        ];
+    }
+
+    /**
+     * Клавиши принадлежат только верхнему окну: свойство hotkey у кнопок
+     * регистрируется в UIManager глобально и вложенное окно у окна под ним не отбирает.
+     */
+    _setHotkeys(handlers) {
+        this._clearHotkeys();
+        this._hotkeys = handlers;
+        handlers.forEach(({ key, handler }) => webix.UIManager.addHotKey(key, handler));
+    }
+
+    _clearHotkeys() {
+        if (!this._hotkeys)
+            return;
+
+        this._hotkeys.forEach(({ key, handler }) => webix.UIManager.removeHotKey(key, handler));
+        this._hotkeys = null;
+    }
+
+    _restoreSchemaHotkeys() {
+        if ($$(this.NAMES.windowId))
+            this._setHotkeys(this._schemaHotkeys());
+        else
+            this._clearHotkeys();
+    }
+
+    _clickHotkeyButton(buttonId, windowId) {
+        const windowView = $$(windowId);
+        if (!windowView || !windowView.isVisible())
+            return;
+
+        const button = $$(buttonId);
+        if (button && button.isEnabled() && typeof button.config?.click === "function")
+            button.config.click();
     }
 
     _openHelpWindow() {

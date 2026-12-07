@@ -44,7 +44,9 @@ public static class AtolToTrueApiGroupMap
             [38] = Create(38, TrueApiGroup.Softdrinks, "Растворимые напитки"),
             [39] = Create(39, TrueApiGroup.Sweets, "Сладости"),
             [40] = Create(40, TrueApiGroup.Construction, "Стройматериалы"),
-            [42] = Create(42, TrueApiGroup.Meat, "Мясные изделия")
+            [42] = Create(42, TrueApiGroup.Meat, "Мясные изделия"),
+            [43] = Create(43, TrueApiGroup.Radio, "Радиоэлектронная продукция"),
+            [44] = Create(44, TrueApiGroup.Gadgets, "Радиоэлектронная продукция. Ноутбуки и смартфоны")
         };
 
     public static bool DefaultCheckSmp(int trueApiGroupId)
