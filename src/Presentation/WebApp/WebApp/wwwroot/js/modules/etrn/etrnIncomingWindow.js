@@ -20,124 +20,139 @@ let openedId = null;
 let busyId = null;
 
 export async function openEtrnIncomingWindow(row, { onAccepted, onSalePointChanged } = {}) {
+    // Чтение идёт секундами, поэтому окно и заглушка появляются сразу, как при подписи.
+    openedId = row.id;
+    busyId = row.id;
+    let pendingCell = null;
+    let promptOpen = false;
+
+    const dialog = openVetisWindow({
+        id: WINDOW_ID,
+        title: `Документ № ${row.number ?? ""} от ${formatIsoMoment(row.date)}`,
+        fill: true,
+        canClose: () => incomingWindowClosable(openedId, busyId),
+        body: { rows: [] },
+    });
+    dialog.disable();
+    showStage(dialog, "Загрузка документа");
+
     let document;
     let matched = false;
     try {
         document = await etrnService.incomingDocument(row.id);
         // Пустое поле пробуем заполнить по адресу выгрузки: ошибка подбора карточку не блокирует.
         if (!document.salePointUid) {
-            try {
-                document = await etrnService.matchSalePoint(document.id);
-                matched = !!document.salePointUid;
-            } catch {
-                // Ручной выбор остаётся доступен.
-            }
+            const filled = await fillSalePoint(document);
+            document = filled.document;
+            matched = filled.matched;
         }
     } catch (error) {
+        if ($$(WINDOW_ID) !== dialog)
+            return;
+
+        stopLoading(dialog);
+        dialog.close();
         webix.message({ text: error.message, type: "error" });
         return;
     }
 
+    if ($$(WINDOW_ID) !== dialog)
+        return;
+
     openedId = document.id;
-    busyId = null;
-    let pendingCell = null;
-    let promptOpen = false;
-
-    const dialog = openVetisWindow({        id: WINDOW_ID,
-        title: `Документ № ${document.number} от ${formatIsoMoment(document.date)}`,
-        fill: true,
-        canClose: () => incomingWindowClosable(openedId, busyId),
-        body: {
-            rows: [
-                { view: "template", id: INFO_ID, borderless: true, height: 200, template: infoHtml(document) },
-                salePointBar({
-                    prefix: "etrnIncoming",
-                    document,
-                    assign: (uid) => etrnService.assignSalePoint(document.id, uid),
-                    addAlias: (id) => etrnService.addSalePointAlias(id),
-                    onChanged: onSalePointChanged
-                }),
-                {
-                    view: "toolbar",
-                    elements: [
-                        {
-                            view: "button",
-                            id: ACCEPT_ID,
-                            value: "Подписать приёмку",
-                            width: 190,
-                            css: "webix_primary",
-                            disabled: !document.canDecide,
-                            hotkey: document.canDecide ? "alt+enter" : "",
-                            click: () => send("sign"),
-                        },
-                        {
-                            view: "button",
-                            id: REJECT_ID,
-                            value: "Отказать",
-                            width: 140,
-                            disabled: !document.canDecide,
-                            click: () => send("reject"),
-                        },
-                        {
-                            view: "button",
-                            id: CORRECTION_ID,
-                            value: "Отправить исправление",
-                            width: 220,
-                            hidden: !document.canCorrect,
-                            click: () => askCorrection(),
-                        },
-                        {},
-                    ],
-                },
-                { view: "template", id: ERROR_ID, borderless: true, autoheight: true, template: "" },
-                {
-                    view: "datatable",
-                    id: TABLE_ID,
-                    editable: document.canDecide,
-                    editaction: "click",
-                    gravity: 1,
-                    columns: [
-                        { id: "name", header: "Наименование", fillspace: true },
-                        { id: "places", header: "Мест", width: 80 },
-                        { id: "factPlaces", header: "Факт мест", width: 110, editor: "text" },
-                        { id: "grossWeight", header: "Масса брутто", width: 130 },
-                        { id: "factWeight", header: "Факт массы", width: 120, editor: "text" },
-                        { id: "comment", header: "Комментарий строки", width: 300, editor: "text" },
-                    ],
-                    data: rows(document),
-                    on: {
-                        onItemClick(cell) {
-                            pendingCell = cell;
-                        },
-                        onBeforeEditStart(id) {
-                            const cell = pendingCell;
-                            pendingCell = null;
-                            if (!document.canDecide)
-                                return false;
-                            if (!cell || cell.row !== id)
-                                return true;
-
-                            const line = this.getItem(id);
-                            if (cell.column === "factPlaces")
-                                return !!line?.editablePlaces;
-                            if (cell.column === "factWeight")
-                                return !!line?.editableWeight;
+    webix.ui({
+        rows: [
+            { view: "template", id: INFO_ID, borderless: true, height: 200, template: infoHtml(document) },
+            salePointBar({
+                prefix: "etrnIncoming",
+                document,
+                assign: (uid) => etrnService.assignSalePoint(document.id, uid),
+                addAlias: (id) => etrnService.addSalePointAlias(id),
+                onChanged: onSalePointChanged
+            }),
+            {
+                view: "toolbar",
+                elements: [
+                    {
+                        view: "button",
+                        id: ACCEPT_ID,
+                        value: "Подписать приёмку",
+                        width: 190,
+                        css: "webix_primary",
+                        disabled: !document.canDecide,
+                        hotkey: document.canDecide ? "alt+enter" : "",
+                        click: () => send("sign"),
+                    },
+                    {
+                        view: "button",
+                        id: REJECT_ID,
+                        value: "Отказать",
+                        width: 140,
+                        disabled: !document.canDecide,
+                        click: () => send("reject"),
+                    },
+                    {
+                        view: "button",
+                        id: CORRECTION_ID,
+                        value: "Отправить исправление",
+                        width: 220,
+                        hidden: !document.canCorrect,
+                        click: () => askCorrection(),
+                    },
+                    {},
+                ],
+            },
+            { view: "template", id: ERROR_ID, borderless: true, autoheight: true, template: "" },
+            {
+                view: "datatable",
+                id: TABLE_ID,
+                editable: document.canDecide,
+                editaction: "click",
+                gravity: 1,
+                columns: [
+                    { id: "name", header: "Наименование", fillspace: true },
+                    { id: "places", header: "Мест", width: 80 },
+                    { id: "factPlaces", header: "Факт мест", width: 110, editor: "text" },
+                    { id: "grossWeight", header: "Масса брутто", width: 130 },
+                    { id: "factWeight", header: "Факт массы", width: 120, editor: "text" },
+                    { id: "comment", header: "Комментарий строки", width: 300, editor: "text" },
+                ],
+                data: rows(document),
+                on: {
+                    onItemClick(cell) {
+                        pendingCell = cell;
+                    },
+                    onBeforeEditStart(id) {
+                        const cell = pendingCell;
+                        pendingCell = null;
+                        if (!document.canDecide)
+                            return false;
+                        if (!cell || cell.row !== id)
                             return true;
-                        },
+
+                        const line = this.getItem(id);
+                        if (cell.column === "factPlaces")
+                            return !!line?.editablePlaces;
+                        if (cell.column === "factWeight")
+                            return !!line?.editableWeight;
+                        return true;
                     },
                 },
-                {
-                    view: "textarea",
-                    id: COMMENT_ID,
-                    label: "Общий комментарий",
-                    labelPosition: "top",
-                    height: 78,
-                    readonly: !document.canDecide,
-                    value: document.generalComment || "",
-                },
-            ],
-        },
-    });
+            },
+            {
+                view: "textarea",
+                id: COMMENT_ID,
+                label: "Общий комментарий",
+                labelPosition: "top",
+                height: 78,
+                readonly: !document.canDecide,
+                value: document.generalComment || "",
+            },
+        ],
+    }, dialog, dialog.getBody());
+
+    stopLoading(dialog);
+    setWindowTitle(dialog, document);
 
     if (matched && onSalePointChanged)
         onSalePointChanged();
@@ -386,6 +401,28 @@ export async function openEtrnIncomingWindow(row, { onAccepted, onSalePointChang
             ? `<div style="color:#9b2335;white-space:normal;line-height:1.4;">${webix.template.escape(value)}</div>`
             : "");
         view.refresh();
+    }
+}
+
+function stopLoading(dialog) {
+    busyId = null;
+    hideStage(dialog);
+    if ($$(WINDOW_ID) === dialog)
+        dialog.enable();
+}
+
+function setWindowTitle(dialog, document) {
+    const title = `Документ № ${document.number} от ${formatIsoMoment(document.date)}`;
+    dialog.getHead?.()?.queryView?.({ view: "label" })?.setValue?.(title);
+}
+
+async function fillSalePoint(document) {
+    try {
+        const updated = await etrnService.matchSalePoint(document.id);
+        return { document: updated, matched: !!updated.salePointUid };
+    } catch {
+        // Ручной выбор остаётся доступен.
+        return { document, matched: false };
     }
 }
 
