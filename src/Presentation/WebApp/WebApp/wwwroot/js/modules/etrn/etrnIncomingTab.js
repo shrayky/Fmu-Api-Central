@@ -18,6 +18,11 @@ export class EtrnIncomingTab {
         this.table = new VetisPagedTable({
             id: "etrnIncomingTable",
             fetchPage: (filters, skip, limit) => etrnService.incoming(filters, skip, limit),
+            onPage: (page, { fromStart, filters }) => {
+                // Отбор по выбранному имени не пересобирает список: в ответе остался бы один поставщик.
+                if (!filters?.consignor)
+                    this.filterBar.fillConsignors(page.rows, fromStart);
+            },
             onOpen: (row) => openEtrnIncomingWindow(row, {
                 onAccepted: () => this.refresh(),
                 onSalePointChanged: () => this.refresh()

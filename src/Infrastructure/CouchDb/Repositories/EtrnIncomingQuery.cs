@@ -215,11 +215,12 @@ public static class EtrnIncomingQuery
     }
 
     /// <summary>
-    /// (?i) в CouchDB не складывает кириллицу, поэтому у каждой буквы в шаблоне оба регистра.
+    /// (*UTF8) включает режим букв: без него класс [бБ] совпадает с байтом, и кириллица не находится.
+    /// (?i) кириллицу не складывает, поэтому у каждой буквы в шаблоне оба регистра.
     /// </summary>
     private static string ContainsPattern(string text)
     {
-        var pattern = new System.Text.StringBuilder(".*");
+        var pattern = new System.Text.StringBuilder("(*UTF8).*");
         foreach (var symbol in text)
         {
             var lower = char.ToLowerInvariant(symbol);

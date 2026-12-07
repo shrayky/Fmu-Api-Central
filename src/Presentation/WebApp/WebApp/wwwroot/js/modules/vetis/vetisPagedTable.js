@@ -18,10 +18,11 @@ export function nextBookmark(page) {
 }
 
 export class VetisPagedTable {
-    constructor({ id, fetchPage, onOpen, bookmark = false }) {
+    constructor({ id, fetchPage, onOpen, onPage, bookmark = false }) {
         this.id = id;
         this._fetchPage = fetchPage;
         this._onOpen = onOpen;
+        this._onPage = onPage;
         this._useBookmark = bookmark;
         this._filters = {};
         this._generation = 0;
@@ -91,6 +92,7 @@ export class VetisPagedTable {
                 this._skip = nextOffset(page, fromStart ? 0 : this._skip);
             this._hasMore = page.hasMore;
             this._fromStart = false;
+            this._onPage?.(page, { fromStart, filters: this._filters });
         } catch (error) {
             if (generation === this._generation) {
                 this._pendingReload = false;

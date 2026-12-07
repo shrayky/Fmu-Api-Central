@@ -53,10 +53,11 @@ public class EtrnQueriesTests
         var selector = Assert.IsType<Dictionary<string, object>>(query["selector"]);
         var number = Assert.IsType<Dictionary<string, object>>(selector["data.number"]);
         var consignor = Assert.IsType<Dictionary<string, object>>(selector["data.consignor"]);
-        Assert.Equal(@".*1\.434.*", number["$regex"]);
+        Assert.Equal(@"(*UTF8).*1\.434.*", number["$regex"]);
         var pattern = Assert.IsType<string>(consignor["$regex"]);
-        Assert.Equal(".*[бБ][уУ][рР][еЕ][нН].*", pattern);
-        var regex = new System.Text.RegularExpressions.Regex(pattern);
+        Assert.Equal("(*UTF8).*[бБ][уУ][рР][еЕ][нН].*", pattern);
+        // (*UTF8) понимает только PCRE в CouchDB, совпадение букв проверяем остатком шаблона.
+        var regex = new System.Text.RegularExpressions.Regex(pattern["(*UTF8)".Length..]);
         Assert.Matches(regex, "ООО буренка");
         Assert.Matches(regex, "ООО БУРЕНКА");
         Assert.False(query.ContainsKey("use_index"));
