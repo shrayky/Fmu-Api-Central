@@ -87,6 +87,7 @@ class GisMtView {
             responseBody: "Тело ответа",
             refresh: "Обновить",
             allOrganizations: "Все организации",
+            allStatuses: "Все статусы",
             allGroups: "Все группы",
             catalogSearchHint: "Поиск по GTIN",
             markSearchHint: "Поиск по sGTIN / КИ",

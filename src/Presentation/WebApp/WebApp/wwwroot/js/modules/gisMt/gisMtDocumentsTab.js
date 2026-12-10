@@ -4,6 +4,7 @@ import { fillOrganizations } from "./gisMtOrganizations.js";
 import { openGisMtDocumentWindow } from "./gisMtDocumentWindow.js";
 import { openGisMtReceiptWindow } from "./gisMtReceiptWindow.js";
 import { VetisPagedTable } from "../vetis/vetisPagedTable.js";
+import { ALL_FILTER_VALUE, fillDependentSelect, filterValue } from "../../utils/organizationFilter.js";
 
 const TABLE_ID = "gisMtDocumentsTable";
 
@@ -38,6 +39,8 @@ function displayDocument(row, index) {
         number: row.number,
         date: dateTime(row.date),
         status: row.statusLabel || row.status,
+        // В списке отбора id — код: у акта на экране «Отправлен», а в базе лежит sent.
+        statusCode: String(row.status ?? "").trim(),
         gisMtStatus: row.gisMtStatusLabel || "",
         marksCount: row.marksCount,
         productGroupName: row.productGroupName || row.productGroup
@@ -70,6 +73,7 @@ export function documentsBody(view) {
             else
                 openGisMtDocumentWindow(view, row);
         },
+        onPage: (page, meta) => fillDocumentStatuses(view, page?.rows, meta),
         bookmark: true
     });
 
@@ -98,14 +102,15 @@ export function documentsBody(view) {
                         }
                     },
                     {
-                        view: "text",
+                        view: "richselect",
                         id: view.NAMES.documentsStatus,
                         label: view.LABELS.documentStatus,
                         labelWidth: 60,
-                        clear: true,
                         width: 240,
+                        value: ALL_FILTER_VALUE,
+                        options: [{ id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses }],
                         on: {
-                            onTimedKeyPress: () => loadDocuments(view)
+                            onChange: () => loadDocuments(view)
                         }
                     },
                     {}
@@ -129,7 +134,58 @@ export function documentsBody(view) {
 
 export async function loadDocuments(view) {
     const organizationInn = await fillOrganizations(view, view.NAMES.documentsInn, view.LABELS.allOrganizations);
-    const status = String($$(view.NAMES.documentsStatus)?.getValue() || "").trim();
+    // У другой организации другие статусы: прежний отбор и список к ней не относятся.
+    if (view._documentsOrganizationInn !== undefined && view._documentsOrganizationInn !== organizationInn)
+        resetDocumentStatus(view);
 
-    return view._documentsTable?.reload({ organizationInn, status });
+    view._documentsOrganizationInn = organizationInn;
+
+    return view._documentsTable?.reload({
+        organizationInn,
+        status: filterValue(view.NAMES.documentsStatus)
+    });
+}
+
+function resetDocumentStatus(view) {
+    view._documentStatusOptions = [];
+    fillDependentSelect(view.NAMES.documentsStatus, [
+        { id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses }
+    ], { keep: ALL_FILTER_VALUE });
+}
+
+function fillDocumentStatuses(view, rows, meta) {
+    const unfiltered = !String(meta?.filters?.status ?? "");
+    // Страница с выбранным статусом содержит только его: список, собранный без отбора, не заменяем.
+    const previous = meta?.fromStart && unfiltered ? [] : (view._documentStatusOptions ?? []);
+    const options = documentStatusOptions(rows, previous, view.LABELS.allStatuses);
+
+    view._documentStatusOptions = options.filter((option) => option.id !== ALL_FILTER_VALUE);
+    fillDependentSelect(view.NAMES.documentsStatus, options, {
+        keep: String($$(view.NAMES.documentsStatus)?.getValue() ?? "")
+    });
+}
+
+function documentStatusOptions(rows, previous, allLabel) {
+    const statuses = new Map();
+
+    for (const option of previous ?? []) {
+        const id = String(option?.id ?? "");
+        if (!id || id === ALL_FILTER_VALUE || statuses.has(id))
+            continue;
+
+        statuses.set(id, option.value);
+    }
+
+    for (const row of rows ?? []) {
+        const id = String(row?.statusCode ?? "").trim();
+        if (!id || statuses.has(id))
+            continue;
+
+        statuses.set(id, String(row.status || id));
+    }
+
+    return [
+        { id: ALL_FILTER_VALUE, value: allLabel },
+        ...[...statuses].map(([id, value]) => ({ id, value }))
+    ];
 }

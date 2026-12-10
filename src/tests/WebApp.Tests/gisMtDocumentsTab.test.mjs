@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import gisMtService from "../../Presentation/WebApp/WebApp/wwwroot/js/services/gisMtService.js";
-import { documentsBody, fetchDocuments } from "../../Presentation/WebApp/WebApp/wwwroot/js/modules/gisMt/gisMtDocumentsTab.js";
+import { documentsBody, fetchDocuments, loadDocuments } from "../../Presentation/WebApp/WebApp/wwwroot/js/modules/gisMt/gisMtDocumentsTab.js";
+import { ALL_FILTER_VALUE } from "../../Presentation/WebApp/WebApp/wwwroot/js/utils/organizationFilter.js";
 
 /** Находит узел раскладки по признаку. */
 function findNode(node, predicate) {
@@ -34,7 +35,8 @@ function documentsView() {
             gisMtStatus: "Статус ГИС МТ",
             documentMarks: "Кодов",
             productGroup: "Товарная группа",
-            refresh: "Обновить"
+            refresh: "Обновить",
+            allStatuses: "Все статусы"
         },
         NAMES: {
             documentsInn: "gisMtDocumentsInn",
@@ -116,6 +118,130 @@ test("в таблице документов товарная группа по�
     const table = findNode(body, (node) => node.id === "gisMtDocumentsTable");
 
     assert.ok(table.columns.some((column) => column.id === "productGroupName"));
+});
+
+test("статус документов выбирается из списка, а не вводится строкой", () => {
+    const body = documentsBody(documentsView());
+    const status = findNode(body, (node) => node.id === "gisMtDocumentsStatus");
+
+    assert.equal(status.view, "richselect");
+    assert.equal(status.value, ALL_FILTER_VALUE);
+    assert.deepEqual(status.options, [{ id: ALL_FILTER_VALUE, value: "Все статусы" }]);
+    assert.equal(typeof status.on.onChange, "function");
+    assert.equal(status.on.onTimedKeyPress, undefined);
+});
+
+test("загрузка документов наполняет список уникальными статусами", async () => {
+    const view = documentsView();
+    documentsBody(view);
+    const page = useDocuments(view, () => ({
+        rows: [
+            documentRow({ number: "u1", status: "CHECKED_OK" }),
+            documentRow({ number: "u2", status: "CHECKED_OK" }),
+            documentRow({ number: "r1", kind: "receipt", status: "sent", statusLabel: "Отправлен" }),
+            documentRow({ number: "e1", status: "" })
+        ],
+        hasMore: false
+    }));
+
+    try {
+        await loadDocuments(view);
+    }
+    finally {
+        page.cleanup();
+    }
+
+    assert.deepEqual(page.status.options, [
+        { id: ALL_FILTER_VALUE, value: "Все статусы" },
+        { id: "CHECKED_OK", value: "CHECKED_OK" },
+        { id: "sent", value: "Отправлен" }
+    ]);
+    assert.equal(page.status.value, ALL_FILTER_VALUE);
+    assert.equal(page.rows.find((row) => row.number === "r1").status, "Отправлен");
+    assert.equal(page.rows.find((row) => row.number === "r1").statusCode, "sent");
+    assert.ok(page.endpoints.some((endpoint) => endpoint.includes("/documents?")));
+    assert.ok(page.endpoints.filter((endpoint) => endpoint.includes("/documents?")).every((endpoint) => !endpoint.includes("status=")));
+});
+
+test("следующая страница дописывает статусы, которых ещё не было", async () => {
+    const view = documentsView();
+    documentsBody(view);
+    const pages = [
+        { rows: [documentRow({ number: "u1", status: "CHECKED_OK" })], hasMore: true },
+        { rows: [documentRow({ number: "r1", kind: "receipt", status: "sent", statusLabel: "Отправлен" })], hasMore: false }
+    ];
+    let index = 0;
+    const page = useDocuments(view, () => pages[Math.min(index++, pages.length - 1)]);
+
+    try {
+        await loadDocuments(view);
+    }
+    finally {
+        page.cleanup();
+    }
+
+    assert.deepEqual(page.status.options.map((option) => option.id), [ALL_FILTER_VALUE, "CHECKED_OK", "sent"]);
+    assert.equal(page.status.options[2].value, "Отправлен");
+});
+
+test("отбор по статусу оставляет в списке статусы, загруженные без отбора", async () => {
+    const view = documentsView();
+    documentsBody(view);
+    let filtered = false;
+    const page = useDocuments(view, () => ({
+        rows: filtered
+            ? [documentRow({ number: "u1", status: "CHECKED_OK" })]
+            : [
+                documentRow({ number: "u1", status: "CHECKED_OK" }),
+                documentRow({ number: "r1", kind: "receipt", status: "sent", statusLabel: "Отправлен" })
+            ],
+        hasMore: false
+    }));
+
+    try {
+        await loadDocuments(view);
+        filtered = true;
+        page.status.value = "CHECKED_OK";
+        await loadDocuments(view);
+    }
+    finally {
+        page.cleanup();
+    }
+
+    assert.deepEqual(page.status.options.map((option) => option.id), [ALL_FILTER_VALUE, "CHECKED_OK", "sent"]);
+    assert.equal(page.status.value, "CHECKED_OK");
+    const documents = page.endpoints.filter((endpoint) => endpoint.includes("/documents?"));
+    assert.match(documents.at(-1), /status=CHECKED_OK/);
+});
+
+test("смена организации собирает список статусов заново", async () => {
+    const view = documentsView();
+    documentsBody(view);
+    const page = useDocuments(view, (endpoint) => ({
+        rows: endpoint.includes("organizationInn=222")
+            ? [documentRow({ number: "r1", kind: "receipt", status: "sent", statusLabel: "Отправлен" })]
+            : [documentRow({ number: "u1", status: "CHECKED_OK" })],
+        hasMore: false
+    }), { inns: ["111", "222"] });
+
+    try {
+        await loadDocuments(view);
+        page.inn.value = "222";
+        page.status.value = "CHECKED_OK";
+        await loadDocuments(view);
+    }
+    finally {
+        page.cleanup();
+    }
+
+    assert.equal(page.status.value, ALL_FILTER_VALUE);
+    assert.deepEqual(page.status.options, [
+        { id: ALL_FILTER_VALUE, value: "Все статусы" },
+        { id: "sent", value: "Отправлен" }
+    ]);
+    const documents = page.endpoints.filter((endpoint) => endpoint.includes("/documents?"));
+    assert.match(documents.at(-1), /organizationInn=222/);
+    assert.doesNotMatch(documents.at(-1), /status=/);
 });
 
 test("между кнопкой «Обновить» и полем организации есть отступ", () => {
@@ -204,7 +330,7 @@ test("кнопка «Обновить» заново запрашивает пе
         }
 
         if (id === view.NAMES.documentsStatus)
-            return { getValue: () => "  CHECKED_OK " };
+            return selectStub("CHECKED_OK");
 
         return id === view._documentsTable.id ? table : null;
     };
@@ -230,3 +356,106 @@ test("кнопка «Обновить» заново запрашивает пе
     assert.equal(rows.length, 1);
     assert.equal(rows[0].kind, "УПД");
 });
+
+function selectStub(value) {
+    return {
+        value,
+        options: [],
+        getValue() {
+            return this.value;
+        },
+        setValue(next) {
+            this.value = next;
+        },
+        define(name, options) {
+            if (name === "options")
+                this.options = options;
+        },
+        refresh() {},
+        blockEvent() {},
+        unblockEvent() {},
+        enable() {},
+        disable() {}
+    };
+}
+
+function documentRow({ number, kind = "upd", status, statusLabel }) {
+    return {
+        id: number,
+        kind,
+        number,
+        date: "2026-11-19T09:00:00.000Z",
+        loadedAt: "2026-11-19T12:00:00.000Z",
+        status,
+        statusLabel: statusLabel ?? status,
+        marksCount: 1,
+        productGroup: "milk"
+    };
+}
+
+function useDocuments(view, pageFor, { inns = ["111"] } = {}) {
+    const rows = [];
+    const endpoints = [];
+    const inn = selectStub(inns[0]);
+    const status = selectStub(ALL_FILTER_VALUE);
+    const organizations = inns.map((id) => ({ inn: id, name: id, productGroups: [] }));
+
+    gisMtService.authService = {
+        makeAuthenticatedRequest: (endpoint) => {
+            endpoints.push(endpoint);
+
+            if (endpoint === "/api/gis-mt/filters") {
+                return Promise.resolve({ result: true, value: organizations });
+            }
+
+            return Promise.resolve({ result: true, value: pageFor(endpoint) });
+        }
+    };
+
+    const table = {
+        clearAll() {
+            rows.length = 0;
+        },
+        parse(next) {
+            rows.push(...next);
+        },
+        count() {
+            return rows.length;
+        },
+        showProgress() {},
+        hideProgress() {},
+        showOverlay() {},
+        hideOverlay() {},
+        getScrollState() {
+            return { y: 0 };
+        },
+        $height: 400
+    };
+
+    globalThis.webix = {
+        message() {},
+        extend() {},
+        ProgressBar: {},
+        OverlayBox: {}
+    };
+    globalThis.$$ = (id) => {
+        if (id === view.NAMES.documentsInn)
+            return inn;
+
+        if (id === view.NAMES.documentsStatus)
+            return status;
+
+        return id === view._documentsTable.id ? table : null;
+    };
+
+    return {
+        rows,
+        endpoints,
+        inn,
+        status,
+        cleanup() {
+            delete globalThis.webix;
+            delete globalThis.$$;
+        }
+    };
+}
