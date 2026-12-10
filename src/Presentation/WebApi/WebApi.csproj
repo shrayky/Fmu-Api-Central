@@ -6,6 +6,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
 
         <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
 
         <DebugType>none</DebugType>
         <DebugSymbols>false</DebugSymbols>
@@ -13,7 +14,7 @@
         <OptimizationPreference>Size</OptimizationPreference>
 
         <AssemblyName>fmu-api-central-api</AssemblyName>
-        <Version>2.4.0</Version>        
+        <Version>2.4.1</Version>        
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
