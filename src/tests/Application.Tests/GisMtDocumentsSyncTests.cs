@@ -160,6 +160,76 @@ public class GisMtDocumentsSyncTests
     }
 
     /// <summary>
+    /// Просроченная INTRODUCED остаётся для акта списания; удаляется только вышедшая из оборота.
+    /// </summary>
+    [Fact]
+    public async Task Очистка_не_удаляет_просроченную_в_обороте()
+    {
+        var client = new StubGisMtTrueApiClient
+        {
+            DocumentListJson = """{"results":[],"nextPage":false}"""
+        };
+        var marks = new StubGisMtMarkRepository();
+        var expiredInCirculation = new GisMtMarkEntity
+        {
+            Id = "expired",
+            OrganisationInn = "1234567890",
+            Status = GisMtMarkFilter.IntroducedStatus,
+            Sold = false,
+            ExpireDate = UtcNow.AddDays(-10),
+            SGtin = "expired"
+        };
+        var sold = new GisMtMarkEntity
+        {
+            Id = "sold",
+            OrganisationInn = "1234567890",
+            Status = GisMtMarkFilter.IntroducedStatus,
+            Sold = true,
+            SGtin = "sold"
+        };
+        await marks.Save(expiredInCirculation);
+        await marks.Save(sold);
+        marks.CleanupCandidates.Add(expiredInCirculation);
+        marks.CleanupCandidates.Add(sold);
+        var sut = CreateSut(client, new StubGisMtDocumentRepository(), marks, new StubGisMtRequestRepository());
+
+        await sut.Sync(Organization(), UtcNow);
+
+        Assert.True(marks.Store.ContainsKey("expired"));
+        Assert.False(marks.Store.ContainsKey("sold"));
+        Assert.Equal(1, marks.DeleteCalls);
+    }
+
+    /// <summary>
+    /// Пачка только из просроченных в обороте — удалять нечего, проход успешен.
+    /// </summary>
+    [Fact]
+    public async Task Очистка_только_просроченных_в_обороте_успешна_без_удалений()
+    {
+        var client = new StubGisMtTrueApiClient
+        {
+            DocumentListJson = """{"results":[],"nextPage":false}"""
+        };
+        var marks = new StubGisMtMarkRepository();
+        marks.CleanupCandidates.Add(new GisMtMarkEntity
+        {
+            Id = "expired",
+            OrganisationInn = "1234567890",
+            Status = GisMtMarkFilter.IntroducedStatus,
+            Sold = false,
+            ExpireDate = UtcNow.AddDays(-10),
+            SGtin = "expired"
+        });
+        var sut = CreateSut(client, new StubGisMtDocumentRepository(), marks, new StubGisMtRequestRepository());
+
+        var result = await sut.Sync(Organization(), UtcNow);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(string.Empty, result.Value.Error);
+        Assert.Equal(0, marks.DeleteCalls);
+    }
+
+    /// <summary>
     /// Сбой Delete — ошибка прохода. Повтор той же полной пачки зациклил бы очистку.
     /// </summary>
     [Fact]

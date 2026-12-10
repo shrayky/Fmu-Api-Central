@@ -562,7 +562,7 @@ public sealed class StubGisMtMarkRepository : IGisMtMarkRepository
 
     public int DeleteCalls { get; private set; }
 
-    public Task<Result<List<GisMtMarkEntity>>> GetExpiredForCleanup(string organisationInn, DateTime olderThanUtc, int limit)
+    public Task<Result<List<GisMtMarkEntity>>> GetForCleanup(string organisationInn, DateTime olderThanUtc, int limit)
     {
         CleanupInn = organisationInn;
         CleanupReads++;

@@ -152,7 +152,7 @@ public class SqliteGisMtMarkRepositoryTests
     }
 
     [Fact]
-    public async Task Очистка_берёт_старые_проданные_или_просроченные()
+    public async Task Очистка_берёт_старые_вне_оборота()
     {
         var repository = Repository();
         var utcNow = DateTime.UtcNow;
@@ -160,16 +160,18 @@ public class SqliteGisMtMarkRepositoryTests
         await repository.SaveRange(
         [
             Mark("sold", "046", "s1", 1, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(1), sold: true, loadedAt: old),
-            Mark("expired", "046", "s2", 2, "RETIRED", utcNow.AddDays(-1), loadedAt: old),
-            Mark("keep", "046", "s3", 3, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(1), loadedAt: old),
-            Mark("recent", "046", "s4", 4, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(-1), sold: true, loadedAt: utcNow),
-            Mark("foreign", "046", "s5", 5, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(-1), inn: "9999", sold: true, loadedAt: old)
+            Mark("retired", "046", "s2", 2, "RETIRED", utcNow.AddDays(-1), loadedAt: old),
+            Mark("expired-in-circulation", "046", "s3", 3, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(-1), loadedAt: old),
+            Mark("unknown", "046", "s4", 4, string.Empty, utcNow.AddDays(-1), loadedAt: old),
+            Mark("fresh-in-circulation", "046", "s5", 5, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(1), loadedAt: old),
+            Mark("recent", "046", "s6", 6, GisMtMarkFilter.IntroducedStatus, utcNow.AddDays(1), sold: true, loadedAt: utcNow),
+            Mark("foreign", "046", "s7", 7, "RETIRED", utcNow.AddDays(-1), inn: "9999", sold: true, loadedAt: old)
         ]);
 
-        var rows = await repository.GetExpiredForCleanup("7701", utcNow.AddDays(-30), 10);
+        var rows = await repository.GetForCleanup("7701", utcNow.AddDays(-30), 10);
 
         Assert.True(rows.IsSuccess);
-        Assert.Equal(["expired", "sold"], rows.Value.Select(mark => mark.Id).OrderBy(id => id).ToArray());
+        Assert.Equal(["retired", "sold"], rows.Value.Select(mark => mark.Id).OrderBy(id => id).ToArray());
     }
 
     /// <summary>
@@ -222,7 +224,7 @@ public class SqliteGisMtMarkRepositoryTests
         SqliteConnection.ClearAllPools();
         File.WriteAllBytes(path, "not-a-database"u8.ToArray());
 
-        var rows = await repository.GetExpiredForCleanup("7701", DateTime.UtcNow, 10);
+        var rows = await repository.GetForCleanup("7701", DateTime.UtcNow, 10);
 
         Assert.True(rows.IsFailure);
         Assert.Contains("очистк", rows.Error);

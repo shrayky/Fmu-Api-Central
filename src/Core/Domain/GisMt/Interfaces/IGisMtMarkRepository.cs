@@ -110,10 +110,11 @@ public interface IGisMtMarkRepository
         string? afterId = null);
 
     /// <summary>
-    /// Марки организации старше срока: проданные или просроченные. Чужой ИНН в выборку не входит.
+    /// Марки организации старше срока, вышедшие из оборота: проданные или со статусом не INTRODUCED.
+    /// Просроченные в обороте не удаляются: их берёт акт списания. Чужой ИНН в выборку не входит.
     /// Ошибка чтения — отказ: пустой список значит, что удалять нечего.
     /// </summary>
-    Task<Result<List<GisMtMarkEntity>>> GetExpiredForCleanup(string organisationInn, DateTime olderThanUtc, int limit);
+    Task<Result<List<GisMtMarkEntity>>> GetForCleanup(string organisationInn, DateTime olderThanUtc, int limit);
 
     /// <summary>
     /// Удаляет марку остатка по идентификатору.

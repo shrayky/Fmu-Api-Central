@@ -275,7 +275,7 @@ public class GisMtDocumentsSyncService(
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var loaded = await _marks.GetExpiredForCleanup(organization.Inn, olderThan, CleanupBatch);
+            var loaded = await _marks.GetForCleanup(organization.Inn, olderThan, CleanupBatch);
             if (loaded.IsFailure)
                 return loaded.Error;
 
@@ -287,7 +287,7 @@ public class GisMtDocumentsSyncService(
                 if (!string.Equals(mark.OrganisationInn, organization.Inn, StringComparison.Ordinal))
                     continue;
 
-                if (!mark.Sold && !mark.IsExpired)
+                if (!GisMtMarkRetention.OutOfCirculation(mark))
                     continue;
 
                 if (!await _marks.Delete(mark.Id))

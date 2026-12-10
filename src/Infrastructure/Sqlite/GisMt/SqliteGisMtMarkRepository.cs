@@ -576,7 +576,7 @@ public sealed class SqliteGisMtMarkRepository : IGisMtMarkRepository
         }
     }
 
-    public Task<Result<List<GisMtMarkEntity>>> GetExpiredForCleanup(string organisationInn, DateTime olderThanUtc, int limit)
+    public Task<Result<List<GisMtMarkEntity>>> GetForCleanup(string organisationInn, DateTime olderThanUtc, int limit)
     {
         try
         {
@@ -589,14 +589,13 @@ public sealed class SqliteGisMtMarkRepository : IGisMtMarkRepository
                   AND info_loaded_at < @older
                   AND (
                     sold = 1
-                    OR (expire_date IS NOT NULL AND expire_date < @now)
+                    OR (status <> '' AND status <> 'INTRODUCED' COLLATE NOCASE)
                   )
                 ORDER BY info_loaded_at, id
                 LIMIT @limit
                 """;
             command.Parameters.AddWithValue("@inn", organisationInn ?? "");
             command.Parameters.AddWithValue("@older", Format(olderThanUtc));
-            command.Parameters.AddWithValue("@now", Format(DateTime.UtcNow));
             command.Parameters.AddWithValue("@limit", Math.Max(1, limit));
             return Task.FromResult(Result.Success(ReadAll(command)));
         }
