@@ -259,6 +259,30 @@ public class EtrnIncomingQueryServiceTests
         Assert.True(hidden.IsFailure);
     }
 
+    /// <summary>
+    /// Фирма без подключений остаётся в отборе: её документы уже загружены и должны фильтроваться.
+    /// </summary>
+    [Fact]
+    public async Task Отбор_организаций_включает_фирмы_без_подключений()
+    {
+        var organizations = new MemoryOrganizationRepository();
+        organizations.Store["o1"] = new OrganizationEntity
+        {
+            Id = "o1",
+            Name = "С подключением",
+            EtrnConnections = [new EtrnConnection { Id = "c1", Type = EtrnOperatorType.Saby }]
+        };
+        organizations.Store["o2"] = new OrganizationEntity { Id = "o2", Name = "Без подключений" };
+        var query = new EtrnIncomingQueryService(
+            new MemoryEtrnIncoming(),
+            organizations,
+            new MemoryEtrnSyncStates());
+
+        var filters = await query.FiltersAsync();
+
+        Assert.Equal(["o1", "o2"], filters.Select(item => item.Id));
+    }
+
     private static OrganizationEntity Organization() => new()
     {
         Id = "o1",

@@ -195,7 +195,7 @@ public class VetisIncomingQueryServiceTests
     }
 
     [Fact]
-    public async Task Filters_отдают_только_организации_с_включённым_Ветис_и_их_площадки()
+    public async Task Filters_отдают_все_доступные_организации_и_их_площадки()
     {
         var world = new World();
         world.Organizations.Store["o3"] = new OrganizationEntity
@@ -207,9 +207,10 @@ public class VetisIncomingQueryServiceTests
 
         var filters = await world.Sut.FiltersAsync();
 
-        var organization = Assert.Single(filters);
-        Assert.Equal("o1", organization.Id);
+        Assert.Equal(["o1", "o3"], filters.Select(item => item.Id));
+        var organization = filters[0];
         Assert.Equal(["Металлургов, 32", "Магазин-2"], organization.Enterprises.Select(item => item.Name));
+        Assert.Empty(filters[1].Enterprises);
     }
 
     [Fact]

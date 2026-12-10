@@ -1,5 +1,6 @@
 using Application.GisMt.Services;
 using CSharpFunctionalExtensions;
+using Domain.Authentication;
 using Domain.Dto.Responces;
 using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Interfaces;
@@ -8,17 +9,31 @@ using Domain.GisMt.Models;
 namespace Application.Tests;
 
 /// <summary>
-/// Отбор раздела «ГИС МТ» собирается из карточек организаций: в список попадают фирмы
-/// с включённым True API или с подключёнными товарными группами, их группы идут вместе с ними.
+/// Отбор раздела «ГИС МТ» собирается из карточек организаций: в список попадают все доступные
+/// учётке фирмы, включая выключенные, их товарные группы идут вместе с ними.
 /// </summary>
 public class GisMtFilterServiceTests
 {
     [Fact]
-    public async Task Без_включённого_TrueApi_и_без_групп_организация_в_отбор_не_попадает()
+    public async Task Без_включённого_TrueApi_и_без_групп_организация_остаётся_в_отборе()
     {
         var sut = new GisMtFilterService(new FakeOrganizationRepository(
             Organization("7701", "Работает", enable: true),
             Organization("7702", "Выключена", enable: false)));
+
+        var filters = await sut.Filters();
+
+        Assert.Equal(["7701", "7702"], filters.Select(item => item.Inn));
+    }
+
+    [Fact]
+    public async Task Чужая_организация_в_отбор_не_попадает()
+    {
+        var visible = Organization("7701", "Своя", enable: false);
+        var hidden = Organization("7704", "Чужая", enable: true);
+        var sut = new GisMtFilterService(
+            new FakeOrganizationRepository(visible, hidden),
+            new FixedVisibility(VisibilityScope.From([visible.Id], [])));
 
         var filters = await sut.Filters();
 

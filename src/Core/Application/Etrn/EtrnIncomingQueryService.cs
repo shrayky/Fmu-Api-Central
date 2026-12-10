@@ -149,13 +149,17 @@ public sealed class EtrnIncomingQueryService
         return Result.Success(view);
     }
 
+    /// <summary>
+    /// Фирмы для отбора журнала: все доступные учётке фирмы, включая те, у которых подключения удалены.
+    /// У такой фирмы остаются загруженные документы, и отбор обязан показывать их с названием,
+    /// а не скрывать фирму из списка.
+    /// </summary>
     public async Task<List<EtrnFilterOrganization>> FiltersAsync()
     {
         var scope = await _visibility.Current();
         var organizations = await _organizations.All();
         var result = new List<EtrnFilterOrganization>();
-        foreach (var item in organizations.Where(item =>
-                     scope.AllowsOrganization(item.Id) && (item.EtrnConnections ?? []).Count > 0))
+        foreach (var item in organizations.Where(item => scope.AllowsOrganization(item.Id)))
         {
             var organization = new EtrnFilterOrganization { Id = item.Id, Name = item.Name };
             organization.SalePoints = (item.SalePoints ?? [])

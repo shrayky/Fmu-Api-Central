@@ -159,13 +159,18 @@ public sealed class VetisIncomingQueryService
         return Result.Success(await DirectoryAsync(counts));
     }
 
+    /// <summary>
+    /// Фирмы и площадки для отбора журнала: все доступные учётке фирмы, включая выключенные.
+    /// У выключенной фирмы остаются загруженные документы, и отбор обязан показывать их с названием,
+    /// а не скрывать фирму из списка.
+    /// </summary>
     private async Task<List<VetisFilterOrganization>> DirectoryAsync(
         IReadOnlyDictionary<(string OrganizationId, string Guid), int> counts)
     {
         var scope = await _visibility.Current();
         var organizations = await _organizations.All();
         return organizations
-            .Where(item => scope.AllowsOrganization(item.Id) && item.VetisSettings.Enable)
+            .Where(item => scope.AllowsOrganization(item.Id))
             .Select(item =>
             {
                 var enterprises = item.VetisSettings.Enterprises

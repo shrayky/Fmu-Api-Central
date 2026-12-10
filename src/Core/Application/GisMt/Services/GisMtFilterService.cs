@@ -1,6 +1,5 @@
 using Domain.Attributes;
 using Domain.Authentication;
-using Domain.Entitys.Organization;
 using Domain.Entitys.Organization.Interfaces;
 using Domain.GisMt;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,10 +7,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Application.GisMt.Services;
 
 /// <summary>
-/// Справочник отборов раздела «ГИС МТ»: фирмы, у которых есть что показать, и их товарные группы.
-/// Список собирается на сервере: общий каталог организаций отдаёт фирмы без интеграции и режется
-/// размером страницы, а отбор должен показывать ровно те фирмы, по которым есть документы и остатки.
-/// Список организаций учётки применяется здесь: пустой ИНН запроса иначе читает все фирмы.
+/// Справочник отборов раздела «ГИС МТ»: все доступные учётке фирмы и их товарные группы.
+/// Фирма остаётся в отборе после выключения интеграции: загруженные документы и остатки никуда не деваются,
+/// и по ним нужно фильтровать. Список организаций учётки применяется здесь: пустой ИНН запроса иначе
+/// читает все фирмы.
 /// </summary>
 [AutoRegisterService(ServiceLifetime.Scoped)]
 public class GisMtFilterService(IOrganizationRepository organizations, ICurrentVisibility? visibility = null)
@@ -25,7 +24,6 @@ public class GisMtFilterService(IOrganizationRepository organizations, ICurrentV
 
         return all
             .Where(organization => scope.AllowsOrganization(organization.Id))
-            .Where(Configured)
             // Пустой ИНН не отличает одну организацию от другой: отбор по нему выбрал бы сразу все такие фирмы.
             .Where(organization => !string.IsNullOrWhiteSpace(organization.Inn))
             .Select(organization => new GisMtFilterOrganization
@@ -36,12 +34,4 @@ public class GisMtFilterService(IOrganizationRepository organizations, ICurrentV
             })
             .ToList();
     }
-
-    /// <summary>
-    /// Работа с ГИС МТ включена или уже была: у выключенной фирмы остаются загруженные документы и остатки,
-    /// и отбор обязан показывать их с названием фирмы, а не с голым ИНН.
-    /// </summary>
-    private static bool Configured(OrganizationEntity organization) =>
-        (organization.TrueApiIntegrationSettings?.Enable ?? false)
-        || (organization.GisMtProductGroups?.Count ?? 0) > 0;
 }
