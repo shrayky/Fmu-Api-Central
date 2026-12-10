@@ -87,6 +87,28 @@ test("в шапке акта статус, статус и ошибки ГИС �
     ]);
 });
 
+test("организация показывается названием и ИНН в скобках", () => {
+    const view = {
+        ...VIEW,
+        _organizations: [{ id: "246109570307", name: "Большаков С.А." }]
+    };
+
+    const organization = receiptInfoLines(view, RECEIPT).find((line) => line[0] === "Организация");
+
+    assert.deepEqual(organization, ["Организация", "Большаков С.А. (246109570307)"]);
+});
+
+test("название, совпадающее с ИНН, в шапке не повторяется", () => {
+    const view = {
+        ...VIEW,
+        _organizations: [{ id: "246109570307", name: "246109570307" }]
+    };
+
+    const organization = receiptInfoLines(view, RECEIPT).find((line) => line[0] === "Организация");
+
+    assert.deepEqual(organization, ["Организация", "246109570307"]);
+});
+
 test("панель действий: у черновика отправка, у ошибки возврат, у отправляемого — дописывание, у отправленного — проверка статуса", () => {
     const actions = { onSend: () => {}, onReturn: () => {}, onFinish: () => {}, onCheck: () => {} };
     const buttons = (receipt) => receiptRows(VIEW, receipt, actions)

@@ -1,5 +1,6 @@
 import gisMtService from "../../services/gisMtService.js";
 import { dateOnly, dateTime } from "./gisMtFormat.js";
+import { loadOrganizations, organizationName } from "./gisMtOrganizations.js";
 import { hideStage, infoHtml, openVetisWindow, showStage } from "../vetis/vetisWindow.js";
 
 const WINDOW_ID = "gisMtReceiptWindow";
@@ -26,6 +27,8 @@ export async function openGisMtReceiptWindow(view, row, onChanged) {
         webix.message({ text: error.message, type: "error" });
         return;
     }
+
+    await loadReceiptOrganizations(view);
 
     let busy = false;
 
@@ -303,12 +306,28 @@ export function receiptInfoLines(view, receipt) {
         [view.LABELS.documentStatus, receipt.statusLabel],
         [view.LABELS.gisMtStatus, receipt.gisMtStatusLabel],
         [view.LABELS.gisMtStatusText, receipt.gisMtStatusText],
-        [view.LABELS.organization, receipt.organisationInn],
+        [view.LABELS.organization, organizationCaption(view, receipt.organisationInn)],
         [view.LABELS.productGroup, receipt.productGroupName || receipt.productGroup],
         [view.LABELS.receiptDocument, receipt.gisMtDocumentId],
         [view.LABELS.documentMarks, String((receipt.lines ?? []).length)],
         [view.LABELS.requestError, receipt.error]
     ];
+}
+
+async function loadReceiptOrganizations(view) {
+    try {
+        await loadOrganizations(view);
+    } catch {
+        // Карточка открывается и без справочника: в шапке остаётся ИНН.
+    }
+}
+
+function organizationCaption(view, inn) {
+    const name = organizationName(view, inn);
+    if (!name || name === inn)
+        return inn ?? "";
+
+    return `${name} (${inn})`;
 }
 
 function escapeText(value) {
