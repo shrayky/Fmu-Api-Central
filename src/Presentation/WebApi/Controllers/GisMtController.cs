@@ -57,8 +57,14 @@ public class GisMtController(
         if (window.None)
             return EmptyRows<GisMtDocumentLine>();
 
-        var documentsResult = await SearchMany(window, inn, value => documents.Search(value, filter, before, PageSize));
-        var receiptsResult = await SearchMany(window, inn, value => receipts.Search(value, filter, before, PageSize));
+        // Отбор «ожидают статус» относится только к актам: окончательный статус УПД отсекать нечего.
+        var awaiting = string.Equals(filter, GisMtDocumentListFilter.AwaitingGisMt, StringComparison.Ordinal);
+        var documentsResult = awaiting
+            ? Result.Success(new List<GisMtDocumentEntity>())
+            : await SearchMany(window, inn, value => documents.Search(value, filter, before, PageSize));
+        var receiptsResult = awaiting
+            ? await SearchMany(window, inn, value => receipts.SearchAwaitingGisMt(value, before, PageSize))
+            : await SearchMany(window, inn, value => receipts.Search(value, filter, before, PageSize));
         var page = GisMtDocumentPage.Open(
             Lines(documentsResult, document => new GisMtDocumentLine
             {

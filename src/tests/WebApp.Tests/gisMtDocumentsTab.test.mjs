@@ -36,7 +36,8 @@ function documentsView() {
             documentMarks: "Кодов",
             productGroup: "Товарная группа",
             refresh: "Обновить",
-            allStatuses: "Все статусы"
+            allStatuses: "Все статусы",
+            awaitingGisStatus: "Ожидают статус ГИС МТ"
         },
         NAMES: {
             documentsInn: "gisMtDocumentsInn",
@@ -82,6 +83,33 @@ test("вкладка документов шлёт курсор следующе
     assert.equal(first.rows[0].productGroupName, "milk");
 });
 
+test("документ сохраняет организацию строки", async () => {
+    gisMtService.authService = {
+        makeAuthenticatedRequest: () => Promise.resolve({
+            result: true,
+            value: {
+                rows: [{
+                    id: "u51",
+                    kind: "upd",
+                    number: "u51",
+                    date: "2026-11-19T09:00:00.000Z",
+                    loadedAt: "2026-11-19T12:00:00.000Z",
+                    status: "CHECKED_OK",
+                    statusLabel: "CHECKED_OK",
+                    marksCount: 1,
+                    productGroup: "milk",
+                    organisationInn: "246109570307"
+                }],
+                hasMore: false
+            }
+        })
+    };
+
+    const page = await fetchDocuments({}, "");
+
+    assert.equal(page.rows[0].organisationInn, "246109570307");
+});
+
 test("у акта статус обработки в ГИС МТ идёт отдельным полем, локальный статус не подменяется", async () => {
     gisMtService.authService = {
         makeAuthenticatedRequest: () => Promise.resolve({
@@ -120,13 +148,35 @@ test("в таблице документов товарная группа по�
     assert.ok(table.columns.some((column) => column.id === "productGroupName"));
 });
 
+test("в таблице документов организация идёт сразу после вида", () => {
+    const body = documentsBody(documentsView());
+    const table = findNode(body, (node) => node.id === "gisMtDocumentsTable");
+    const index = table.columns.findIndex((column) => column.id === "kind");
+    const column = table.columns[index + 1];
+
+    assert.equal(column.id, "organisationInn");
+    assert.equal(column.header, "Организация");
+    assert.equal(column.width, 260);
+
+    globalThis.webix = { template: { escape: (value) => String(value ?? "") } };
+    try {
+        assert.equal(column.template({ organisationInn: "7701" }), "<span title=\"7701\">7701</span>");
+    }
+    finally {
+        delete globalThis.webix;
+    }
+});
+
 test("статус документов выбирается из списка, а не вводится строкой", () => {
     const body = documentsBody(documentsView());
     const status = findNode(body, (node) => node.id === "gisMtDocumentsStatus");
 
     assert.equal(status.view, "richselect");
     assert.equal(status.value, ALL_FILTER_VALUE);
-    assert.deepEqual(status.options, [{ id: ALL_FILTER_VALUE, value: "Все статусы" }]);
+    assert.deepEqual(status.options, [
+        { id: ALL_FILTER_VALUE, value: "Все статусы" },
+        { id: "awaiting_gis", value: "Ожидают статус ГИС МТ" }
+    ]);
     assert.equal(typeof status.on.onChange, "function");
     assert.equal(status.on.onTimedKeyPress, undefined);
 });
@@ -153,6 +203,7 @@ test("загрузка документов наполняет список ун
 
     assert.deepEqual(page.status.options, [
         { id: ALL_FILTER_VALUE, value: "Все статусы" },
+        { id: "awaiting_gis", value: "Ожидают статус ГИС МТ" },
         { id: "CHECKED_OK", value: "CHECKED_OK" },
         { id: "sent", value: "Отправлен" }
     ]);
@@ -180,8 +231,10 @@ test("следующая страница дописывает статусы, �
         page.cleanup();
     }
 
-    assert.deepEqual(page.status.options.map((option) => option.id), [ALL_FILTER_VALUE, "CHECKED_OK", "sent"]);
-    assert.equal(page.status.options[2].value, "Отправлен");
+    assert.deepEqual(
+        page.status.options.map((option) => option.id),
+        [ALL_FILTER_VALUE, "awaiting_gis", "CHECKED_OK", "sent"]);
+    assert.equal(page.status.options[3].value, "Отправлен");
 });
 
 test("отбор по статусу оставляет в списке статусы, загруженные без отбора", async () => {
@@ -208,7 +261,9 @@ test("отбор по статусу оставляет в списке стат
         page.cleanup();
     }
 
-    assert.deepEqual(page.status.options.map((option) => option.id), [ALL_FILTER_VALUE, "CHECKED_OK", "sent"]);
+    assert.deepEqual(
+        page.status.options.map((option) => option.id),
+        [ALL_FILTER_VALUE, "awaiting_gis", "CHECKED_OK", "sent"]);
     assert.equal(page.status.value, "CHECKED_OK");
     const documents = page.endpoints.filter((endpoint) => endpoint.includes("/documents?"));
     assert.match(documents.at(-1), /status=CHECKED_OK/);
@@ -237,11 +292,32 @@ test("смена организации собирает список стату
     assert.equal(page.status.value, ALL_FILTER_VALUE);
     assert.deepEqual(page.status.options, [
         { id: ALL_FILTER_VALUE, value: "Все статусы" },
+        { id: "awaiting_gis", value: "Ожидают статус ГИС МТ" },
         { id: "sent", value: "Отправлен" }
     ]);
     const documents = page.endpoints.filter((endpoint) => endpoint.includes("/documents?"));
     assert.match(documents.at(-1), /organizationInn=222/);
     assert.doesNotMatch(documents.at(-1), /status=/);
+});
+
+test("отбор «Ожидают статус ГИС МТ» уходит на сервер кодом awaiting_gis", async () => {
+    const view = documentsView();
+    documentsBody(view);
+    const page = useDocuments(view, () => ({
+        rows: [documentRow({ number: "r1", kind: "receipt", status: "sent", statusLabel: "Отправлен" })],
+        hasMore: false
+    }));
+
+    try {
+        page.status.value = "awaiting_gis";
+        await loadDocuments(view);
+    }
+    finally {
+        page.cleanup();
+    }
+
+    const documents = page.endpoints.filter((endpoint) => endpoint.includes("/documents?"));
+    assert.match(documents.at(-1), /status=awaiting_gis/);
 });
 
 test("между кнопкой «Обновить» и полем организации есть отступ", () => {

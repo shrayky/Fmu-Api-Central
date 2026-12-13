@@ -115,6 +115,11 @@ public static class GisMtReceiptRules
     public const int StatusCheckLimit = 20;
 
     /// <summary>
+    /// Потолок страниц опроса: защита от закладки, которая не двигается.
+    /// </summary>
+    public const int StatusCheckMaxPages = 50;
+
+    /// <summary>
     /// Подбирает просроченные марки в акты: одна товарная группа на акт, не больше maxLines строк.
     /// В резерве только коды отправляемого акта: черновик пересобирается и свой код не держит.
     /// </summary>
@@ -178,15 +183,17 @@ public static class GisMtReceiptRules
     /// Отправленный акт ждёт статуса ГИС МТ: номер документа есть, а статус ещё не окончательный.
     /// Ручная проверка из карточки не ждёт минутной паузы.
     /// </summary>
-    public static bool NeedsStatusCheck(GisMtReceiptEntity receipt, DateTime utcNow, bool force = false)
-    {
-        if (receipt.Status != GisMtReceiptStatus.Sent
-            || string.IsNullOrEmpty(receipt.GisMtDocumentId)
-            || GisMtCrptStatus.IsFinal(receipt.GisMtStatus))
-            return false;
+    public static bool NeedsStatusCheck(GisMtReceiptEntity receipt, DateTime utcNow, bool force = false) =>
+        AwaitsGisMtStatus(receipt) && (force || StatusCheckDue(receipt.GisMtStatusCheckedAt, utcNow));
 
-        return force || StatusCheckDue(receipt.GisMtStatusCheckedAt, utcNow);
-    }
+    /// <summary>
+    /// Акт ждёт статуса ГИС МТ: отправлен, номер документа есть, статус ещё не окончательный.
+    /// Минутная пауза здесь не учитывается: она остаётся в NeedsStatusCheck.
+    /// </summary>
+    public static bool AwaitsGisMtStatus(GisMtReceiptEntity receipt) =>
+        receipt.Status == GisMtReceiptStatus.Sent
+        && !string.IsNullOrEmpty(receipt.GisMtDocumentId)
+        && !GisMtCrptStatus.IsFinal(receipt.GisMtStatus);
 
     /// <summary>
     /// ГИС МТ отказала в обработке, а марки ещё не вернулись в остаток: возврат повторяется,

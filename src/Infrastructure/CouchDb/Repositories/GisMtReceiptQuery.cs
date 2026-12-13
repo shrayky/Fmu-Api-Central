@@ -35,21 +35,58 @@ public static class GisMtReceiptQuery
     /// Отправленные акты организации за окно опроса. Порядок и граница — по data.createdAt,
     /// равенства organisationInn и status стоят в начале индекса.
     /// </summary>
-    public static Dictionary<string, object> Pending(string organisationInn, DateTime createdAfter, int limit)
+    public static Dictionary<string, object> Pending(
+        string organisationInn,
+        DateTime createdAfter,
+        string? bookmark,
+        int limit) =>
+        Sent(
+            organisationInn,
+            new Dictionary<string, object> { ["$gte"] = createdAfter },
+            bookmark,
+            limit);
+
+    /// <summary>
+    /// Отправленные акты для отбора «ожидают статус»: тот же индекс, верхняя граница createdAt
+    /// и закладка следующей страницы.
+    /// </summary>
+    public static Dictionary<string, object> Awaiting(
+        string organisationInn,
+        DateTime? before,
+        string? bookmark,
+        int limit) =>
+        Sent(
+            organisationInn,
+            before.HasValue
+                ? new Dictionary<string, object> { ["$lte"] = before.Value }
+                : MangoSort.GreaterThanNull(),
+            bookmark,
+            limit);
+
+    private static Dictionary<string, object> Sent(
+        string organisationInn,
+        object createdAt,
+        string? bookmark,
+        int limit)
     {
         var selector = new Dictionary<string, object>();
         var sort = new List<Dictionary<string, string>>();
         MangoSort.Text(selector, sort, "data.organisationInn", organisationInn, "desc");
         MangoSort.Text(selector, sort, "data.status", GisMtReceiptStatus.Sent, "desc");
 
-        return MangoSort.Page(
+        var query = MangoSort.Page(
             selector,
             sort,
             "data.createdAt",
-            new Dictionary<string, object> { ["$gte"] = createdAfter },
+            createdAt,
             "desc",
             0,
             limit);
+
+        if (!string.IsNullOrEmpty(bookmark))
+            query["bookmark"] = bookmark;
+
+        return query;
     }
 
     public sealed record Batch(List<GisMtReceiptEntity> Rows, string? Bookmark);

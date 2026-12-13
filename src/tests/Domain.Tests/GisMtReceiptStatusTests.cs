@@ -21,6 +21,35 @@ public class GisMtReceiptStatusTests
         Assert.Equal(label, GisMtCrptStatus.Label(status));
     }
 
+    /// <summary>
+    /// Отбор ждущих статус не учитывает минутную паузу: пауза остаётся в NeedsStatusCheck.
+    /// </summary>
+    [Fact]
+    public void Ждущий_статуса_акт_отбирается_без_учёта_паузы()
+    {
+        var inProgress = Receipt(GisMtReceiptStatus.Sent, GisMtCrptStatus.InProgress);
+        inProgress.GisMtStatusCheckedAt = UtcNow;
+
+        Assert.True(GisMtReceiptRules.AwaitsGisMtStatus(inProgress));
+        Assert.True(GisMtReceiptRules.AwaitsGisMtStatus(Receipt(GisMtReceiptStatus.Sent, string.Empty)));
+
+        var final = Receipt(GisMtReceiptStatus.Sent, GisMtCrptStatus.CheckedOk);
+        Assert.False(GisMtReceiptRules.AwaitsGisMtStatus(final));
+
+        var draft = Receipt(GisMtReceiptStatus.Draft, string.Empty);
+        Assert.False(GisMtReceiptRules.AwaitsGisMtStatus(draft));
+
+        var noDocument = Receipt(GisMtReceiptStatus.Sent, string.Empty);
+        noDocument.GisMtDocumentId = string.Empty;
+        Assert.False(GisMtReceiptRules.AwaitsGisMtStatus(noDocument));
+    }
+
+    [Fact]
+    public void Фильтр_документов_ожидающих_статус_имеет_код()
+    {
+        Assert.Equal("awaiting_gis", GisMtDocumentListFilter.AwaitingGisMt);
+    }
+
     [Theory]
     [InlineData("CHECKED_OK", true, false)]
     [InlineData("CHECKED_NOT_OK", true, true)]

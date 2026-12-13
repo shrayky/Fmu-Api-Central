@@ -86,11 +86,50 @@ public class GisMtJobStatusTextTests
             GisMtJobStatusText.Summary(
                 GisMtJobKinds.Stock,
                 new GisMtSyncReport { MarksSaved = 3, MarksSoldChecked = 4, MarksSoldCleared = 0 }));
-        Assert.Equal("проверено актов 2", GisMtJobStatusText.Summary(GisMtJobKinds.ReceiptStatuses, statuses));
+        Assert.Equal("проверено 2", GisMtJobStatusText.Summary(GisMtJobKinds.ReceiptStatuses, statuses));
         Assert.Equal(
             "просрочено 340, вне оборота 10, упаковок 4, отправляется 6, в черновиках 200, актов 2, отправлено актов 1",
             GisMtJobStatusText.Summary(GisMtJobKinds.WriteOff, writeOff));
         Assert.Equal("", GisMtJobStatusText.Summary(GisMtJobKinds.ProductGroups, new GisMtSyncReport()));
+    }
+
+    /// <summary>
+    /// Итог опроса статусов: сколько актов ждёт, сколько проверено и сколько финальных пропущено.
+    /// Нулевые ожидающие и финальные не шумят, «ожидающих нет» — отдельный случай.
+    /// </summary>
+    [Fact]
+    public void Итог_опросов_статусов_различает_ожидающих_проверенных_и_финальных()
+    {
+        Assert.Equal(
+            "ожидают 15, проверено 5, пропущено финальных 20",
+            GisMtJobStatusText.Summary(GisMtJobKinds.ReceiptStatuses, new GisMtSyncReport
+            {
+                StatusesAwaiting = 15,
+                StatusesChecked = 5,
+                StatusesSkippedFinal = 20
+            }));
+
+        Assert.Equal(
+            "ожидают 15, проверено 0",
+            GisMtJobStatusText.Summary(
+                GisMtJobKinds.ReceiptStatuses,
+                new GisMtSyncReport { StatusesAwaiting = 15 }));
+
+        Assert.Equal(
+            "пропущено финальных 20, проверено 0",
+            GisMtJobStatusText.Summary(
+                GisMtJobKinds.ReceiptStatuses,
+                new GisMtSyncReport { StatusesSkippedFinal = 20 }));
+
+        Assert.Equal(
+            "проверено 5",
+            GisMtJobStatusText.Summary(
+                GisMtJobKinds.ReceiptStatuses,
+                new GisMtSyncReport { StatusesChecked = 5 }));
+
+        Assert.Equal(
+            "ожидающих нет",
+            GisMtJobStatusText.Summary(GisMtJobKinds.ReceiptStatuses, new GisMtSyncReport()));
     }
 
     [Fact]

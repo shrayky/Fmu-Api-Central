@@ -72,16 +72,68 @@ public class GisMtReceiptRepository : BaseCouchDbRepository<GisMtReceiptEntity>,
     public Task<Result<List<GisMtReceiptEntity>>> Sending(string organisationInn) =>
         ByStatus(organisationInn, GisMtReceiptStatus.Sending);
 
-    public Task<Result<List<GisMtReceiptEntity>>> PendingStatuses(
+    public async Task<Result<GisMtReceiptPendingPage>> PendingStatuses(
         string organisationInn,
         DateTime createdAfter,
+        string? bookmark,
         int limit)
     {
         if (!_appState.DbState())
-            return Task.FromResult(Result.Failure<List<GisMtReceiptEntity>>(DatabaseUnavailable));
+            return Result.Failure<GisMtReceiptPendingPage>(DatabaseUnavailable);
 
-        return ExecuteMangoQueryAsync(
-            GisMtReceiptQuery.Pending(organisationInn, createdAfter, limit));
+        var page = await Find(GisMtReceiptQuery.Pending(organisationInn, createdAfter, bookmark, limit));
+        if (page.IsFailure)
+            return Result.Failure<GisMtReceiptPendingPage>(page.Error);
+
+        return Result.Success(new GisMtReceiptPendingPage
+        {
+            Rows = page.Value.Rows,
+            Bookmark = page.Value.Bookmark ?? string.Empty
+        });
+    }
+
+    /// <summary>
+    /// Ждущие статус акты на страницу экрана. Окончательный статус отсекается после чтения,
+    /// поэтому страницы CouchDB листаются закладкой, пока не наберётся pageSize.
+    /// </summary>
+    public async Task<Result<List<GisMtReceiptEntity>>> SearchAwaitingGisMt(
+        string organisationInn,
+        DateTime? before,
+        int pageSize)
+    {
+        if (!_appState.DbState())
+            return Result.Failure<List<GisMtReceiptEntity>>(DatabaseUnavailable);
+
+        const int pageLimit = 100;
+        var size = Math.Max(1, pageSize);
+        var rows = new List<GisMtReceiptEntity>();
+        string? bookmark = null;
+
+        for (var page = 0; page < GisMtReceiptRules.StatusCheckMaxPages; page++)
+        {
+            var found = await Find(GisMtReceiptQuery.Awaiting(
+                organisationInn,
+                before,
+                bookmark,
+                pageLimit));
+            if (found.IsFailure)
+                return Result.Failure<List<GisMtReceiptEntity>>(found.Error);
+
+            rows.AddRange(found.Value.Rows
+                .Where(GisMtReceiptRules.AwaitsGisMtStatus)
+                .Take(size - rows.Count));
+
+            var next = found.Value.Bookmark;
+            if (rows.Count >= size
+                || found.Value.Rows.Count < pageLimit
+                || string.IsNullOrEmpty(next)
+                || next == bookmark)
+                break;
+
+            bookmark = next;
+        }
+
+        return Result.Success(rows);
     }
 
     private async Task<Result<List<GisMtReceiptEntity>>> ByStatus(string organisationInn, string status)

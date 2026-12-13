@@ -126,7 +126,42 @@ public class GisMtReceiptStatusCheckTests
     }
 
     /// <summary>
+    /// Финальные акты сверху списка не занимают слот опроса: старый акт с пустым статусом
+    /// проверяется, а финальные только считаются пропущенными.
+    /// </summary>
+    [Fact]
+    public async Task Финальные_сверху_не_занимают_слот_опроса()
+    {
+        var client = new StubGisMtTrueApiClient();
+        client.Documents["doc-old"] = """{"status":"IN_PROGRESS"}""";
+        var (sut, _, receipts, _) = CreateSut(client);
+
+        for (var index = 0; index < 25; index++)
+        {
+            await receipts.Save(PendingReceipt(
+                $"f{index}",
+                GisMtCrptStatus.CheckedOk,
+                UtcNow.AddMinutes(-index)));
+        }
+
+        await receipts.Save(PendingReceipt("old", string.Empty, UtcNow.AddDays(-3)));
+
+        var result = await sut.CheckStatuses(Organization(), UtcNow);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.StatusesAwaiting);
+        Assert.Equal(1, result.Value.StatusesChecked);
+        Assert.Equal(25, result.Value.StatusesSkippedFinal);
+        Assert.Contains("doc-old", client.DocumentInfoCalls);
+        Assert.DoesNotContain(
+            client.DocumentInfoCalls,
+            id => id.StartsWith("doc-f", StringComparison.Ordinal));
+        Assert.Equal("IN_PROGRESS", receipts.Saved.Single(receipt => receipt.Id == "old").GisMtStatus);
+    }
+
+    /// <summary>
     /// Второй круг в ту же минуту не ходит в Честный знак: пауза между проверками одного акта.
+    /// Отобранный акт при этом считается ожидающим, но не проверенным.
     /// </summary>
     [Fact]
     public async Task Повторный_опрос_в_минуту_не_ходит_в_ГИС_МТ()
@@ -140,6 +175,7 @@ public class GisMtReceiptStatusCheckTests
         var second = await sut.CheckStatuses(Organization(), UtcNow);
 
         Assert.True(second.IsSuccess);
+        Assert.Equal(1, second.Value.StatusesAwaiting);
         Assert.Equal(0, second.Value.StatusesChecked);
         Assert.Single(client.DocumentInfoCalls);
     }
@@ -263,6 +299,22 @@ public class GisMtReceiptStatusCheckTests
         GisMtDocumentId = "doc-1",
         CreatedAt = UtcNow.AddDays(-1),
         Lines = [new GisMtReceiptLine { Cis = "c1", SGtin = "s1", Gtin = "04610000000001" }]
+    };
+
+    private static GisMtReceiptEntity PendingReceipt(
+        string id,
+        string gisMtStatus,
+        DateTime createdAt) => new()
+    {
+        Id = id,
+        OrganisationInn = "1234567890",
+        ProductGroup = "milk",
+        ProductGroupId = 8,
+        Status = GisMtReceiptStatus.Sent,
+        GisMtDocumentId = $"doc-{id}",
+        GisMtStatus = gisMtStatus,
+        CreatedAt = createdAt,
+        Lines = [new GisMtReceiptLine { Cis = $"c-{id}", SGtin = $"s-{id}", Gtin = "04610000000001" }]
     };
 
     private static (GisMtWriteOffService Sut, StubGisMtMarkRepository Marks, StubGisMtReceiptRepository Receipts, StubGisMtRequestRepository Requests) CreateSut(

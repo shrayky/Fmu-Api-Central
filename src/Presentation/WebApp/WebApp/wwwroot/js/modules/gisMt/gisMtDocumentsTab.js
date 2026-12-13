@@ -1,12 +1,13 @@
 import gisMtService from "../../services/gisMtService.js";
 import { dateTime } from "./gisMtFormat.js";
-import { fillOrganizations } from "./gisMtOrganizations.js";
+import { fillOrganizations, organizationLabel } from "./gisMtOrganizations.js";
 import { openGisMtDocumentWindow } from "./gisMtDocumentWindow.js";
 import { openGisMtReceiptWindow } from "./gisMtReceiptWindow.js";
 import { VetisPagedTable } from "../vetis/vetisPagedTable.js";
 import { ALL_FILTER_VALUE, fillDependentSelect, filterValue } from "../../utils/organizationFilter.js";
 
 const TABLE_ID = "gisMtDocumentsTable";
+const AWAITING_GIS = "awaiting_gis";
 
 export function documentCursor(bookmark) {
     if (!bookmark)
@@ -36,6 +37,7 @@ function displayDocument(row, index) {
     return {
         id: row.id || index + 1,
         kind: row.kind === "receipt" ? "Акт списания" : "УПД",
+        organisationInn: row.organisationInn,
         number: row.number,
         date: dateTime(row.date),
         status: row.statusLabel || row.status,
@@ -108,7 +110,10 @@ export function documentsBody(view) {
                         labelWidth: 60,
                         width: 240,
                         value: ALL_FILTER_VALUE,
-                        options: [{ id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses }],
+                        options: [
+                            { id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses },
+                            { id: AWAITING_GIS, value: view.LABELS.awaitingGisStatus }
+                        ],
                         on: {
                             onChange: () => loadDocuments(view)
                         }
@@ -118,6 +123,7 @@ export function documentsBody(view) {
             },
             view._documentsTable.config([
                 { id: "kind", header: view.LABELS.documentKind, width: 100 },
+                { id: "organisationInn", header: view.LABELS.organization, width: 260, template: (row) => organizationLabel(view, row.organisationInn) },
                 { id: "number", header: view.LABELS.documentNumber, width: 320 },
                 { id: "date", header: view.LABELS.documentDate, width: 140 },
                 { id: "status", header: view.LABELS.documentStatus, width: 160 },
@@ -149,7 +155,8 @@ export async function loadDocuments(view) {
 function resetDocumentStatus(view) {
     view._documentStatusOptions = [];
     fillDependentSelect(view.NAMES.documentsStatus, [
-        { id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses }
+        { id: ALL_FILTER_VALUE, value: view.LABELS.allStatuses },
+        { id: AWAITING_GIS, value: view.LABELS.awaitingGisStatus }
     ], { keep: ALL_FILTER_VALUE });
 }
 
@@ -157,7 +164,11 @@ function fillDocumentStatuses(view, rows, meta) {
     const unfiltered = !String(meta?.filters?.status ?? "");
     // Страница с выбранным статусом содержит только его: список, собранный без отбора, не заменяем.
     const previous = meta?.fromStart && unfiltered ? [] : (view._documentStatusOptions ?? []);
-    const options = documentStatusOptions(rows, previous, view.LABELS.allStatuses);
+    const options = documentStatusOptions(
+        rows,
+        previous,
+        view.LABELS.allStatuses,
+        view.LABELS.awaitingGisStatus);
 
     view._documentStatusOptions = options.filter((option) => option.id !== ALL_FILTER_VALUE);
     fillDependentSelect(view.NAMES.documentsStatus, options, {
@@ -165,8 +176,9 @@ function fillDocumentStatuses(view, rows, meta) {
     });
 }
 
-function documentStatusOptions(rows, previous, allLabel) {
-    const statuses = new Map();
+function documentStatusOptions(rows, previous, allLabel, awaitingLabel) {
+    // Пункт ожидания есть всегда: строки страницы не содержат такой статус, его ставит отбор.
+    const statuses = new Map([[AWAITING_GIS, awaitingLabel]]);
 
     for (const option of previous ?? []) {
         const id = String(option?.id ?? "");

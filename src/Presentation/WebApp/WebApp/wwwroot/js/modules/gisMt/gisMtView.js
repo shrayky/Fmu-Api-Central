@@ -44,6 +44,7 @@ class GisMtView {
             documentDate: "Дата",
             documentStatus: "Статус",
             gisMtStatus: "Статус ГИС МТ",
+            awaitingGisStatus: "Ожидают статус ГИС МТ",
             gisMtStatusText: "Ошибки ГИС МТ",
             documentMarks: "Кодов",
             documentBody: "Ответ doc/info",

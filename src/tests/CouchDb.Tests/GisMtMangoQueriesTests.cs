@@ -33,7 +33,7 @@ public class GisMtMangoQueriesTests
     public void Отправленные_акты_окна_опрашиваются_по_своему_индексу()
     {
         var createdAfter = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
-        var query = GisMtReceiptQuery.Pending("7701", createdAfter, 20);
+        var query = GisMtReceiptQuery.Pending("7701", createdAfter, bookmark: null, 20);
 
         AssertIndexedSort(
             DatabaseNames.GisMtReceipts,
@@ -46,6 +46,53 @@ public class GisMtMangoQueriesTests
         var created = Assert.IsType<Dictionary<string, object>>(selector["data.createdAt"]);
         Assert.Equal(createdAfter, created["$gte"]);
         Assert.Equal(20, query["limit"]);
+        Assert.False(query.ContainsKey("bookmark"));
+    }
+
+    /// <summary>
+    /// Вторая страница опроса идёт с закладкой, но с тем же индексом: смена полей sort
+    /// после первой страницы дала бы no_usable_index.
+    /// </summary>
+    [Fact]
+    public void Страница_опроса_статусов_сохраняет_закладку_и_порядок_индекса()
+    {
+        var query = GisMtReceiptQuery.Pending(
+            "7701",
+            new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc),
+            bookmark: "bookmark-1",
+            20);
+
+        AssertIndexedSort(
+            DatabaseNames.GisMtReceipts,
+            query,
+            "desc",
+            ["data.organisationInn", "data.status", "data.createdAt"]);
+        Assert.Equal("bookmark-1", query["bookmark"]);
+        Assert.Equal(20, query["limit"]);
+    }
+
+    /// <summary>
+    /// Отбор «ожидают статус ГИС МТ» идёт по тому же индексу ИНН и статуса, только с верхней
+    /// границей createdAt и закладкой; фильтр неокончательного статуса остаётся в памяти.
+    /// </summary>
+    [Fact]
+    public void Ожидающие_статус_акты_листаются_по_своему_индексу()
+    {
+        var before = new DateTime(2026, 11, 25, 12, 0, 0, DateTimeKind.Utc);
+        var query = GisMtReceiptQuery.Awaiting("7701", before, "bookmark-2", 50);
+
+        AssertIndexedSort(
+            DatabaseNames.GisMtReceipts,
+            query,
+            "desc",
+            ["data.organisationInn", "data.status", "data.createdAt"]);
+
+        var selector = Assert.IsType<Dictionary<string, object>>(query["selector"]);
+        Assert.Equal(GisMtReceiptStatus.Sent, selector["data.status"]);
+        var created = Assert.IsType<Dictionary<string, object>>(selector["data.createdAt"]);
+        Assert.Equal(before, created["$lte"]);
+        Assert.Equal("bookmark-2", query["bookmark"]);
+        Assert.Equal(50, query["limit"]);
     }
 
     [Theory]

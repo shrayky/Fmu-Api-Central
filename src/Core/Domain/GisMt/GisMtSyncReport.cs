@@ -35,6 +35,16 @@ public sealed class GisMtSyncReport
     public int StatusesChecked { get; set; }
 
     /// <summary>
+    /// Сколько отправленных актов с неокончательным статусом отобрано для опроса.
+    /// </summary>
+    public int StatusesAwaiting { get; set; }
+
+    /// <summary>
+    /// Сколько отправленных актов пропущено: статус ГИС МТ уже окончательный.
+    /// </summary>
+    public int StatusesSkippedFinal { get; set; }
+
+    /// <summary>
     /// Сколько просроченных марок нашёл проход до сверки с оборотом и упаковками.
     /// </summary>
     public int MarksExpired { get; set; }

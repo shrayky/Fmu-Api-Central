@@ -311,31 +311,72 @@ public class GisMtWriteOffService(
         if (string.IsNullOrWhiteSpace(token))
             return Result.Failure<GisMtSyncReport>("Нет Bearer-токена True API");
 
-        var pending = await _receipts.PendingStatuses(
-            organization.Inn,
-            utcNow.AddDays(-GisMtReceiptRules.StatusCheckMaxAgeDays),
-            GisMtReceiptRules.StatusCheckLimit);
-
-        if (pending.IsFailure)
-            return Result.Failure<GisMtSyncReport>(pending.Error);
-
+        var createdAfter = utcNow.AddDays(-GisMtReceiptRules.StatusCheckMaxAgeDays);
         var report = new GisMtSyncReport();
         var errors = new List<string>();
+        string? bookmark = null;
 
-        foreach (var receipt in pending.Value)
+        // Финальные акты лежат в списке выше ждущих: страница берётся целиком, а слот опроса
+        // занимают только акты с неокончательным статусом. Иначе старые акты не доходят до опроса.
+        for (var pageIndex = 0; pageIndex < GisMtReceiptRules.StatusCheckMaxPages; pageIndex++)
         {
-            if (cancellationToken.IsCancellationRequested)
+            var pending = await _receipts.PendingStatuses(
+                organization.Inn,
+                createdAfter,
+                bookmark,
+                GisMtReceiptRules.StatusCheckLimit);
+
+            if (pending.IsFailure)
+                return Result.Failure<GisMtSyncReport>(pending.Error);
+
+            var page = pending.Value;
+            if (page.Rows.Count == 0)
                 break;
 
-            var checkedNow = await CheckStatus(organization, receipt, utcNow, force: false, cancellationToken);
-            if (checkedNow.IsFailure)
+            foreach (var receipt in page.Rows)
             {
-                errors.Add($"акт {receipt.Id}: {checkedNow.Error}");
-                continue;
+                if (cancellationToken.IsCancellationRequested
+                    || report.StatusesAwaiting >= GisMtReceiptRules.StatusCheckLimit)
+                    break;
+
+                // Финальный отказ ещё держит коды списанными, пока пометка не снята: такой акт
+                // не пропускается, иначе возврат марок не повторится и коды останутся занятыми.
+                var awaitsRelease = GisMtCrptStatus.IsFailed(receipt.GisMtStatus)
+                    && !receipt.GisMtMarksReleased;
+
+                if (GisMtCrptStatus.IsFinal(receipt.GisMtStatus) && !awaitsRelease)
+                {
+                    report.StatusesSkippedFinal++;
+                    continue;
+                }
+
+                if (!GisMtReceiptRules.AwaitsGisMtStatus(receipt) && !awaitsRelease)
+                    continue;
+
+                report.StatusesAwaiting++;
+
+                var checkedNow = await CheckStatus(organization, receipt, utcNow, force: false, cancellationToken);
+                if (checkedNow.IsFailure)
+                {
+                    errors.Add($"акт {receipt.Id}: {checkedNow.Error}");
+                    continue;
+                }
+
+                if (checkedNow.Value)
+                    report.StatusesChecked++;
             }
 
-            if (checkedNow.Value)
-                report.StatusesChecked++;
+            if (cancellationToken.IsCancellationRequested
+                || report.StatusesAwaiting >= GisMtReceiptRules.StatusCheckLimit)
+                break;
+
+            var next = page.Bookmark;
+            if (page.Rows.Count < GisMtReceiptRules.StatusCheckLimit
+                || string.IsNullOrEmpty(next)
+                || next == bookmark)
+                break;
+
+            bookmark = next;
         }
 
         cancellationToken.ThrowIfCancellationRequested();

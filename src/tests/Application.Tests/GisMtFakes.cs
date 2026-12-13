@@ -790,15 +790,40 @@ public sealed class StubGisMtReceiptRepository : IGisMtReceiptRepository
         return Task.FromResult(Result.Success(ByStatus(organisationInn, GisMtReceiptStatus.Sending)));
     }
 
-    public Task<Result<List<GisMtReceiptEntity>>> PendingStatuses(
+    public Task<Result<GisMtReceiptPendingPage>> PendingStatuses(
         string organisationInn,
         DateTime createdAfter,
-        int limit) => Task.FromResult(Result.Success(Saved
+        string? bookmark,
+        int limit)
+    {
+        var offset = int.TryParse(bookmark, out var parsed) ? Math.Max(0, parsed) : 0;
+        var rows = Saved
             .Where(receipt => receipt.OrganisationInn == organisationInn
                 && receipt.Status == GisMtReceiptStatus.Sent
                 && receipt.CreatedAt >= createdAfter)
             .OrderByDescending(receipt => receipt.CreatedAt)
+            .ThenBy(receipt => receipt.Id, StringComparer.Ordinal)
+            .Skip(offset)
             .Take(limit)
+            .ToList();
+
+        return Task.FromResult(Result.Success(new GisMtReceiptPendingPage
+        {
+            Rows = rows,
+            Bookmark = rows.Count == limit ? (offset + rows.Count).ToString() : string.Empty
+        }));
+    }
+
+    public Task<Result<List<GisMtReceiptEntity>>> SearchAwaitingGisMt(
+        string organisationInn,
+        DateTime? before,
+        int pageSize) => Task.FromResult(Result.Success(Saved
+            .Where(receipt => receipt.OrganisationInn == organisationInn)
+            .Where(receipt => before == null || receipt.CreatedAt <= before)
+            .Where(GisMtReceiptRules.AwaitsGisMtStatus)
+            .OrderByDescending(receipt => receipt.CreatedAt)
+            .ThenBy(receipt => receipt.Id, StringComparer.Ordinal)
+            .Take(pageSize)
             .ToList()));
 
     private List<GisMtReceiptEntity> ByStatus(string organisationInn, string status) =>

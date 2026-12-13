@@ -117,10 +117,38 @@ public static class GisMtJobStatusText
         {
             GisMtJobKinds.Documents => Count(report.DocumentsLoaded, "документов", report.MarksSaved, "марок"),
             GisMtJobKinds.Stock => Stock(report),
-            GisMtJobKinds.ReceiptStatuses => Count(report.StatusesChecked, "проверено актов"),
+            GisMtJobKinds.ReceiptStatuses => ReceiptStatuses(report),
             GisMtJobKinds.WriteOff => WriteOff(report),
             _ => string.Empty
         };
+    }
+
+    /// <summary>
+    /// Итог опроса статусов: ожидающие, проверенные и пропущенные финальные. Нулевые ожидающие
+    /// и финальные не показываются, а если брать нечего — так и сказано.
+    /// </summary>
+    private static string ReceiptStatuses(GisMtSyncReport report)
+    {
+        if (report.StatusesAwaiting == 0
+            && report.StatusesSkippedFinal == 0
+            && report.StatusesChecked == 0)
+            return "ожидающих нет";
+
+        var parts = new List<string>();
+
+        if (report.StatusesAwaiting > 0)
+        {
+            parts.Add($"ожидают {report.StatusesAwaiting}");
+            parts.Add($"проверено {report.StatusesChecked}");
+        }
+
+        if (report.StatusesSkippedFinal > 0)
+            parts.Add($"пропущено финальных {report.StatusesSkippedFinal}");
+
+        if (report.StatusesAwaiting == 0)
+            parts.Add($"проверено {report.StatusesChecked}");
+
+        return string.Join(", ", parts);
     }
 
     private static string Stock(GisMtSyncReport report)
@@ -166,8 +194,6 @@ public static class GisMtJobStatusText
 
     private static string Count(int first, string firstLabel, int second, string secondLabel) =>
         $"{firstLabel} {first}, {secondLabel} {second}";
-
-    private static string Count(int value, string label) => $"{label} {value}";
 
     private static string Failed(string? error, string done)
     {
