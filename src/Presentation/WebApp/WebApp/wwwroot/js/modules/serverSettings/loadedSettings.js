@@ -17,6 +17,7 @@ export function mapServerSettings(configuration) {
             gisMtTrueApiTimeoutSeconds: server.gisMtTrueApiTimeoutSeconds ?? 180,
             gisMtTokenTimeoutSeconds: server.gisMtTokenTimeoutSeconds ?? 30,
             publicAddress: server.publicAddress || "",
+            allowDifferentServersAuth: !!server.allowDifferentServersAuth,
             corsOrigins: (server.corsOrigins || []).join("\n"),
             trustedProxies: (server.trustedProxies || []).join("\n"),
             allowLegacyAgentApi: configuration.security?.allowLegacyAgentApi !== false,

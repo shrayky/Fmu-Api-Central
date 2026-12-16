@@ -137,8 +137,8 @@ class App {
         location.reload();
     }
 
-    showAuthWindow() {
-        webix.ui(createAuthView(() => this.switchToMainApp())).show();
+    async showAuthWindow() {
+        webix.ui(await createAuthView(() => this.switchToMainApp())).show();
     }
 
     switchToMainApp() {
@@ -180,9 +180,9 @@ class App {
         return true;
     }
 
-    showLoginScreen() {
+    async showLoginScreen() {
         webix.ui(this.createBlankLayout());
-        this.showAuthWindow();
+        await this.showAuthWindow();
     }
 
     async init() {
@@ -193,7 +193,7 @@ class App {
             if (isAuthenticated) {
                 this.initMainApp();
             } else {
-                this.showLoginScreen();
+                await this.showLoginScreen();
             }
 
             this.setupWindowResizeHandler();

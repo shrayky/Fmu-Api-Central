@@ -5,6 +5,15 @@ namespace Domain.Tests;
 public class ServerSettingsGisMtIntervalTests
 {
     /// <summary>
+    /// По умолчанию поле адреса на входе доступно — иначе на WebApp:2580 некуда войти.
+    /// </summary>
+    [Fact]
+    public void Вход_на_другой_сервер_по_умолчанию_разрешён()
+    {
+        Assert.True(new ServerSettings().AllowDifferentServersAuth);
+    }
+
+    /// <summary>
     /// Ноль в сохранённых настройках не должен останавливать опрос товарных групп: он считается 60.
     /// </summary>
     [Theory]

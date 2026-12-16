@@ -238,6 +238,42 @@ public class AuthenticationApplicationServiceTests
         Assert.Equal(UserRole.SupportManager, tokens.LastRole);
     }
 
+    /// <summary>
+    /// До входа клиент узнаёт флаг чужих серверов и публичный адрес — по умолчанию поле адреса доступно.
+    /// </summary>
+    [Fact]
+    public async Task LoginOptions_по_умолчанию_разрешён_и_без_адреса()
+    {
+        var sut = CreateSut(
+            new FakeUserAuthenticationService(),
+            CreateAttemptService());
+
+        var options = await sut.LoginOptions();
+
+        Assert.True(options.AllowDifferentServersAuth);
+        Assert.Equal(string.Empty, options.PublicAddress);
+    }
+
+    /// <summary>
+    /// Ответ для формы входа берёт значения из ServerSettings, адрес без хвостового пробела.
+    /// </summary>
+    [Fact]
+    public async Task LoginOptions_возвращает_настройки_сервера()
+    {
+        var parameters = new FakeParametersService();
+        parameters.CurrentValue.ServerSettings.AllowDifferentServersAuth = true;
+        parameters.CurrentValue.ServerSettings.PublicAddress = " https://central.example ";
+        var sut = CreateSut(
+            new FakeUserAuthenticationService(),
+            CreateAttemptService(),
+            parameters: parameters);
+
+        var options = await sut.LoginOptions();
+
+        Assert.True(options.AllowDifferentServersAuth);
+        Assert.Equal("https://central.example", options.PublicAddress);
+    }
+
     private static LoginAttemptService CreateAttemptService()
         => new(
             new MemoryCache(new MemoryCacheOptions()),

@@ -19,6 +19,10 @@ namespace WebApi.Controllers
             _authService = authenticationApplicationService;
         }
 
+        [HttpGet("login-options")]
+        public async Task<IActionResult> LoginOptions()
+            => Ok(await _authService.LoginOptions());
+
         [HttpPost("login")]
         [EnableRateLimiting(AuthRateLimit.Login)]
         public async Task<IActionResult> Login([FromBody] LoginRequest loginRequest)

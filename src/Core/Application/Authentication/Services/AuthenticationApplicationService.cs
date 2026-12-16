@@ -43,6 +43,16 @@ namespace Application.Authentication.Services
             _logger = logger;
         }
 
+        public async Task<LoginOptions> LoginOptions()
+        {
+            var settings = (await _parametersService.Value.Current()).ServerSettings;
+            return new LoginOptions
+            {
+                AllowDifferentServersAuth = settings.AllowDifferentServersAuth,
+                PublicAddress = (settings.PublicAddress ?? string.Empty).Trim()
+            };
+        }
+
         public async Task<Result<AuthenticationResult>> Authenticate(string login, string password)
         {
             _logger.LogDebug("Начинаю аутентификацию пользователя {Login}", login);

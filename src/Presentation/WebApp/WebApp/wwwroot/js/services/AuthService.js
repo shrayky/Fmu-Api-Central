@@ -1,4 +1,5 @@
 import { roleFromAccessToken } from "../config/roleAccess.js";
+import { bootstrapApiCandidates } from "../utils/net.js";
 
 export const AuthService = {
     async login(serverUrl, login, password) {
@@ -113,7 +114,25 @@ export const AuthService = {
     },
 
     getServerUrl() {
-        return localStorage.getItem('serverUrl') || 'http://localhost:2578';
+        return localStorage.getItem('serverUrl') || window.location.origin;
+    },
+
+    async fetchLoginOptions() {
+        for (const base of bootstrapApiCandidates()) {
+            try {
+                const response = await fetch(`${base}/api/Auth/login-options`);
+                if (!response.ok)
+                    continue;
+
+                const options = await response.json();
+                return { options, apiBase: base };
+            }
+            catch {
+                // следующий кандидат
+            }
+        }
+
+        return null;
     },
 
     isTokenExpired() {

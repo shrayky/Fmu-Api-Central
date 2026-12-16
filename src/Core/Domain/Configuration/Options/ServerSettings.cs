@@ -47,6 +47,12 @@ public class ServerSettings
     public string PublicAddress { get; set; } = string.Empty;
 
     /// <summary>
+    /// Если выключено, форма входа скрывает адрес и ходит на publicAddress или origin страницы.
+    /// </summary>
+    [JsonPropertyName("allowDifferentServersAuth")]
+    public bool AllowDifferentServersAuth { get; set; } = true;
+
+    /// <summary>
     /// Уже сохранённый ноль не должен останавливать опрос товарных групп: он считается часом.
     /// </summary>
     public int GroupsInterval() =>

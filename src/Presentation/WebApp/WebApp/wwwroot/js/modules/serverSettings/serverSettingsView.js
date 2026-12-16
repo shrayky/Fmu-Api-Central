@@ -13,6 +13,7 @@ import { readFieldValues } from "./tabFields.js";
 const fieldNames = [
     "apiIpPort",
     "publicAddress",
+    "allowDifferentServersAuth",
     "corsOrigins",
     "trustedProxies",
     "allowLegacyAgentApi",

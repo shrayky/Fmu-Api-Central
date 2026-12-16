@@ -35,6 +35,7 @@ export function buildConfigurationUpdaters(values) {
             gisMtTrueApiTimeoutSeconds: parseInt(values.gisMtTrueApiTimeoutSeconds) || 180,
             gisMtTokenTimeoutSeconds: parseInt(values.gisMtTokenTimeoutSeconds) || 30,
             publicAddress: String(values.publicAddress || "").trim(),
+            allowDifferentServersAuth: !!values.allowDifferentServersAuth,
             corsOrigins: lines(values.corsOrigins),
             trustedProxies: lines(values.trustedProxies)
         }),

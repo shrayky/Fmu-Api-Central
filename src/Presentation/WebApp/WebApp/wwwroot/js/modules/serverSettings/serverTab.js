@@ -9,6 +9,7 @@ const labels = {
     logging: "Логирование",
     apiIpPort: "IP-порт API",
     publicAddress: "Адрес этого сервера для клиента",
+    allowDifferentServersAuth: "Разрешить вход на другой сервер",
     corsOrigins: "Дополнительные origin WebApp (по одному в строке). localhost:2580 уже разрешён",
     trustedProxies: "Доверенные прокси (IP Caddy, по одному в строке). 127.0.0.1 уже доверен",
     allowLegacyAgentApi: "Разрешить старый API узлов (без handshake)",
@@ -43,7 +44,11 @@ export function createServerTab(data) {
                 Number(labels.apiIpPort, "apiIpPort", data.apiIpPort),
                 Label("serverPublicationTitle", labels.publication),
                 Text(labels.publicAddress, "publicAddress", data.publicAddress, {
-                    placeholder: "https://central.example:2579"
+                    placeholder: "https://central.example:2579",
+                    clear: true
+                }),
+                CheckBox(labels.allowDifferentServersAuth, "allowDifferentServersAuth", {
+                    value: !!data.allowDifferentServersAuth
                 }),
                 Label("serverSecurityTitle", labels.security),
                 {
