@@ -50,10 +50,27 @@ public static class AtolToTrueApiGroupMap
         };
 
     public static bool DefaultCheckSmp(int trueApiGroupId)
-        => trueApiGroupId == TrueApiGroup.Tobaco || trueApiGroupId == TrueApiGroup.Ncp;
+        => trueApiGroupId == TrueApiGroup.Tobaco
+           || trueApiGroupId == TrueApiGroup.Otp
+           || trueApiGroupId == TrueApiGroup.Ncp;
 
     public static bool DefaultCheckMrp(int trueApiGroupId)
         => trueApiGroupId == TrueApiGroup.Tobaco;
+
+    public static bool DefaultHaveExpireDate(int trueApiGroupId)
+        => trueApiGroupId == TrueApiGroup.Milk
+           || trueApiGroupId == TrueApiGroup.Water
+           || trueApiGroupId == TrueApiGroup.Beer
+           || trueApiGroupId == TrueApiGroup.Petfood
+           || trueApiGroupId == TrueApiGroup.Seafood
+           || trueApiGroupId == TrueApiGroup.Meat
+           || trueApiGroupId == TrueApiGroup.Conserve
+           || trueApiGroupId == TrueApiGroup.Vegetableoil
+           || trueApiGroupId == TrueApiGroup.Grocery
+           || trueApiGroupId == TrueApiGroup.Sweets;
+
+    public static bool DefaultForbidSaleByExpireDate(int trueApiGroupId)
+        => DefaultHaveExpireDate(trueApiGroupId);
 
     public static GisMtProductMapping Create(int atolCode, int trueApiGroupId, string name)
         => new()
@@ -64,8 +81,8 @@ public static class AtolToTrueApiGroupMap
             CheckSmp = DefaultCheckSmp(trueApiGroupId),
             CheckMrp = DefaultCheckMrp(trueApiGroupId),
             CheckExpireDate = false,
-            HaveExpireDate = false,
-            ForbidSaleByExpireDate = false
+            HaveExpireDate = DefaultHaveExpireDate(trueApiGroupId),
+            ForbidSaleByExpireDate = DefaultForbidSaleByExpireDate(trueApiGroupId)
         };
 
     public static List<GisMtProductMapping> CopyDefaults()
