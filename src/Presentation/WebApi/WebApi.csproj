@@ -14,7 +14,7 @@
         <OptimizationPreference>Size</OptimizationPreference>
 
         <AssemblyName>fmu-api-central-api</AssemblyName>
-        <Version>2.4.1</Version>        
+        <Version>2.4.2</Version>        
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
