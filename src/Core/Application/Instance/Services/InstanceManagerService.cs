@@ -18,6 +18,7 @@ using Domain.Entitys.InstanceGroup;
 using Domain.Entitys.InstanceGroup.Dto;
 using Domain.Entitys.Interfaces;
 using Application.SettingsSchema;
+using Domain.Entitys.SettingsSchema;
 using Domain.Entitys.SettingsSchema.Interfaces;
 using Domain.Entitys.SoftwareUpdateFiles;
 using Domain.Entitys.MarkCheckStatistics.Interfaces;
@@ -602,7 +603,8 @@ public class InstanceManagerService : IInstanceManagerService
             source,
             schemaSearch.Value.HttpRequestTimeouts,
             schemaSearch.Value.GisMtProductMappings,
-            schemaSearch.Value.HostsToPing);
+            schemaSearch.Value.HostsToPing,
+            schemaSearch.Value.SaleControl ?? new SaleControlSettings());
     }
 
     /// <summary>

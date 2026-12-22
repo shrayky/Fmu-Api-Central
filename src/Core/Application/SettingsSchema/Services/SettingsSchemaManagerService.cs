@@ -90,7 +90,8 @@ public class SettingsSchemaManagerService : ISettingsSchemaManagerService
     public SettingsSchemaView Defaults() => new()
     {
         HttpRequestTimeouts = new HttpRequestTimeouts(),
-        GisMtProductMappings = AtolToTrueApiGroupMap.CopyDefaults()
+        GisMtProductMappings = AtolToTrueApiGroupMap.CopyDefaults(),
+        SaleControl = new SaleControlSettings()
     };
 
     private static void Apply(SettingsSchemaEntity entity, SettingsSchemaView data)
@@ -99,6 +100,7 @@ public class SettingsSchemaManagerService : ISettingsSchemaManagerService
         entity.HttpRequestTimeouts = data.HttpRequestTimeouts ?? new HttpRequestTimeouts();
         entity.GisMtProductMappings = data.GisMtProductMappings ?? [];
         entity.HostsToPing = data.HostsToPing ?? [];
+        entity.SaleControl = data.SaleControl ?? new SaleControlSettings();
     }
 
     private static void EnsureMappings(SettingsSchemaEntity entity)
@@ -113,6 +115,7 @@ public class SettingsSchemaManagerService : ISettingsSchemaManagerService
         Name = entity.Name,
         HttpRequestTimeouts = entity.HttpRequestTimeouts,
         GisMtProductMappings = entity.GisMtProductMappings,
-        HostsToPing = entity.HostsToPing
+        HostsToPing = entity.HostsToPing,
+        SaleControl = entity.SaleControl ?? new SaleControlSettings()
     };
 }

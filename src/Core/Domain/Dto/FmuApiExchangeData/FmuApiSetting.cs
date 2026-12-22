@@ -150,6 +150,15 @@ public record SaleControl
     [JsonPropertyName("useBeerTaps")]
     public bool UseBeUseBeerTaps { get; init; }
 
+    [JsonPropertyName("checkMarkingRequiredByEan")]
+    public bool? CheckMarkingRequiredByEan { get; init; }
+
+    [JsonPropertyName("recheckRequestedMarksEnabled")]
+    public bool? RecheckRequestedMarksEnabled { get; init; }
+
+    [JsonPropertyName("recheckRequestedMarksTime")]
+    public TimeOnly? RecheckRequestedMarksTime { get; init; }
+
     [Obsolete]
     [JsonPropertyName("rejectSalesWithoutCheckInformationFrom")]
     public DateTime? RejectSalesWithoutCheckInformationFrom { get; init; }

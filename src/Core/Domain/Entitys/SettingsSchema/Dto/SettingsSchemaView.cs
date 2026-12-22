@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Domain.Dto.FmuApiExchangeData;
+using Domain.Entitys.SettingsSchema;
 
 namespace Domain.Entitys.SettingsSchema.Dto;
 
@@ -19,4 +20,7 @@ public record SettingsSchemaView
 
     [JsonPropertyName("hostsToPing")]
     public List<StringValue> HostsToPing { get; set; } = [];
+
+    [JsonPropertyName("saleControl")]
+    public SaleControlSettings SaleControl { get; set; } = new();
 }

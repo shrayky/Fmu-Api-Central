@@ -4,7 +4,7 @@ using Domain.Entitys.SettingsSchema;
 namespace Application.SettingsSchema;
 
 /// <summary>
-/// Применяет таймауты, товарные группы и хосты пинга схемы к снимку настроек инстанса.
+/// Применяет таймауты, товарные группы, хосты пинга и контроль продаж схемы к снимку настроек инстанса.
 /// </summary>
 public static class GroupSettingsApply
 {
@@ -15,7 +15,8 @@ public static class GroupSettingsApply
         FmuApiSetting source,
         HttpRequestTimeouts timeouts,
         IReadOnlyList<GisMtProductMapping> mappings,
-        IReadOnlyList<StringValue> hostsToPing)
+        IReadOnlyList<StringValue> hostsToPing,
+        SaleControlSettings saleControl)
         => source with
         {
             TimeOut = new TimeOutConfiguration
@@ -24,6 +25,12 @@ public static class GroupSettingsApply
                 TrueSignCheckRequest = timeouts.CheckMarkRequestTimeout,
                 InternetConnectionCheck = timeouts.CheckInternetConnectionTimeout,
                 SyncWithTsPiot = timeouts.SyncWithTsPiot
+            },
+            SaleControl = source.SaleControl with
+            {
+                CheckMarkingRequiredByEan = saleControl.CheckMarkingRequiredByEan,
+                RecheckRequestedMarksEnabled = saleControl.RecheckRequestedMarksEnabled,
+                RecheckRequestedMarksTime = saleControl.RecheckRequestedMarksTime
             },
             GisMtProductMappings = mappings
                 .Select(item => new GisMtProductMapping

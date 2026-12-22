@@ -11,6 +11,7 @@ using Domain.Entitys.InstanceGroup.Dto;
 using Domain.Entitys.InstanceGroup.Interfaces;
 using Domain.Entitys.Interfaces;
 using Application.SettingsSchema;
+using Domain.Entitys.SettingsSchema;
 using Domain.Entitys.SettingsSchema.Dto;
 using Domain.Entitys.SettingsSchema.Interfaces;
 
@@ -202,7 +203,8 @@ public class InstanceGroupManagerService : IInstanceGroupManagerService
                     instance.Settings,
                     schemaSearch.Value.HttpRequestTimeouts,
                     schemaSearch.Value.GisMtProductMappings,
-                    schemaSearch.Value.HostsToPing);
+                    schemaSearch.Value.HostsToPing,
+                    schemaSearch.Value.SaleControl ?? new SaleControlSettings());
                 instance.SettingsModified = true;
 
                 var save = await _instanceRepository.Update(instance);

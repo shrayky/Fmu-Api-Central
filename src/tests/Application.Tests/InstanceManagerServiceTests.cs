@@ -220,7 +220,13 @@ public class InstanceManagerServiceTests
         schemas.Store["s1"] = new SettingsSchemaEntity
         {
             Id = "s1",
-            HttpRequestTimeouts = new HttpRequestTimeouts { CdnRequestTimeout = 42 }
+            HttpRequestTimeouts = new HttpRequestTimeouts { CdnRequestTimeout = 42 },
+            SaleControl = new SaleControlSettings
+            {
+                CheckMarkingRequiredByEan = false,
+                RecheckRequestedMarksEnabled = true,
+                RecheckRequestedMarksTime = new TimeOnly(11, 30)
+            }
         };
 
         var sut = CreateSut(instances, new FakeStatisticsRepository(), groups: groups, schemas: schemas);
@@ -235,6 +241,9 @@ public class InstanceManagerServiceTests
         Assert.Equal("g1", instance.GroupId);
         Assert.True(instance.SettingsModified);
         Assert.Equal(42, instance.Settings.TimeOut.CdnRequest);
+        Assert.Equal(false, instance.Settings.SaleControl.CheckMarkingRequiredByEan);
+        Assert.Equal(true, instance.Settings.SaleControl.RecheckRequestedMarksEnabled);
+        Assert.Equal(new TimeOnly(11, 30), instance.Settings.SaleControl.RecheckRequestedMarksTime);
     }
 
     /// <summary>

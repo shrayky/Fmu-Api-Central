@@ -1,4 +1,5 @@
-import { Text, Number as NumberField, CheckBox } from '../../utils/ui.js';
+import { Text, Number as NumberField, CheckBox, TimePicker } from '../../utils/ui.js';
+import { formatTime, parseTime } from '../../utils/time.js';
 import { newUuid } from '../../utils/uuid.js';
 import settingsSchemaService from '../../services/settingsSchemaService.js';
 import { hasGroupSetting } from './hasGroupSetting.js';
@@ -19,6 +20,10 @@ class SettingsSchemaElementView {
             checkMarkRequestTimeout: "Проверка марки в ЧЗ, сек",
             checkInternetConnectionTimeout: "Проверка доступа в интернет, сек",
             syncWithTsPiot: "Синхронизировать таймауты с ТС ПИОТ",
+            saleControl: "Контроль продаж",
+            checkMarkingRequiredByEan: "Проверять обязательность маркировки по EAN",
+            recheckRequestedMarksEnabled: "Повторно проверять статус марок, запрошенных за последние 24 часа",
+            recheckRequestedMarksTime: "Время проверки",
             mappings: "Товарные группы",
             atolCode: "Код Атол",
             trueApiGroupId: "Код ЧЗ",
@@ -58,6 +63,9 @@ class SettingsSchemaElementView {
             checkMarkRequestTimeout: "settingsSchemaCheckMarkTimeout",
             checkInternetConnectionTimeout: "settingsSchemaInternetTimeout",
             syncWithTsPiot: "settingsSchemaSyncWithTsPiot",
+            checkMarkingRequiredByEan: "settingsSchemaCheckMarkingRequiredByEan",
+            recheckRequestedMarksEnabled: "settingsSchemaRecheckRequestedMarksEnabled",
+            recheckRequestedMarksTime: "settingsSchemaRecheckRequestedMarksTime",
             mappingTable: "settingsSchemaMappingTable",
             onlyWithSettings: "settingsSchemaOnlyWithSettings",
             hostsTable: "settingsSchemaHostsTable",
@@ -85,6 +93,10 @@ class SettingsSchemaElementView {
             ? editedData.gisMtProductMappings
             : (this.defaults.gisMtProductMappings || []);
         const hosts = editedData.hostsToPing || [];
+        const saleControl = editedData.saleControl || this.defaults.saleControl || {};
+        const checkMarkingRequiredByEan = saleControl.checkMarkingRequiredByEan !== false;
+        const recheckRequestedMarksEnabled = saleControl.recheckRequestedMarksEnabled === true;
+        const recheckRequestedMarksTime = parseTime(saleControl.recheckRequestedMarksTime || "10:00:00");
 
         if ($$(this.NAMES.windowId)) {
             $$(this.NAMES.windowId).destructor();
@@ -129,6 +141,47 @@ class SettingsSchemaElementView {
                                         CheckBox(this.LABELS.syncWithTsPiot, this.NAMES.syncWithTsPiot, {
                                             value: timeouts.syncWithTsPiot !== false
                                         }),
+                                        {}
+                                    ]
+                                }
+                            },
+                            {
+                                header: this.LABELS.saleControl,
+                                body: {
+                                    rows: [
+                                        CheckBox(this.LABELS.checkMarkingRequiredByEan, this.NAMES.checkMarkingRequiredByEan, {
+                                            value: checkMarkingRequiredByEan
+                                        }),
+                                        {
+                                            cols: [
+                                                CheckBox(this.LABELS.recheckRequestedMarksEnabled, this.NAMES.recheckRequestedMarksEnabled, {
+                                                    value: recheckRequestedMarksEnabled,
+                                                    on: {
+                                                        onChange: (enabled) => {
+                                                            const timeField = $$(this.NAMES.recheckRequestedMarksTime);
+                                                            if (!timeField)
+                                                                return;
+                                                            if (enabled)
+                                                                timeField.enable();
+                                                            else
+                                                                timeField.disable();
+                                                        }
+                                                    }
+                                                }),
+                                                TimePicker(
+                                                    this.LABELS.recheckRequestedMarksTime,
+                                                    this.NAMES.recheckRequestedMarksTime,
+                                                    recheckRequestedMarksTime,
+                                                    {
+                                                        disabled: !recheckRequestedMarksEnabled,
+                                                        labelPosition: "left",
+                                                        labelWidth: 130,
+                                                        width: 280
+                                                    }
+                                                ),
+                                                {}
+                                            ]
+                                        },
                                         {}
                                     ]
                                 }
@@ -578,7 +631,12 @@ class SettingsSchemaElementView {
                     syncWithTsPiot: true
                 },
                 gisMtProductMappings: [],
-                hostsToPing: []
+                hostsToPing: [],
+                saleControl: {
+                    checkMarkingRequiredByEan: true,
+                    recheckRequestedMarksEnabled: false,
+                    recheckRequestedMarksTime: "10:00:00"
+                }
             };
         }
     }
@@ -650,7 +708,12 @@ class SettingsSchemaElementView {
                 syncWithTsPiot: !!$$(this.NAMES.syncWithTsPiot).getValue()
             },
             gisMtProductMappings: this._collectMappings(),
-            hostsToPing: this._collectHosts()
+            hostsToPing: this._collectHosts(),
+            saleControl: {
+                checkMarkingRequiredByEan: !!$$(this.NAMES.checkMarkingRequiredByEan).getValue(),
+                recheckRequestedMarksEnabled: !!$$(this.NAMES.recheckRequestedMarksEnabled).getValue(),
+                recheckRequestedMarksTime: formatTime($$(this.NAMES.recheckRequestedMarksTime).getValue())
+            }
         };
 
         try {
