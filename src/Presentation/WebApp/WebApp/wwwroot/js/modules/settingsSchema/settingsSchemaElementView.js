@@ -45,6 +45,20 @@ class SettingsSchemaElementView {
             host: "Хост",
             addHost: "Добавить",
             removeHost: "Удалить",
+            updateSchedule: "Расписание обновления",
+            individualSchedule: "Индивидуальное расписание",
+            schedulerTitle: "Расписание загрузки обновлений",
+            schedulerTip: "если список пуст, обновление доступно в любое время",
+            beginTime: "Начало",
+            endTime: "Окончание",
+            addInterval: "Добавить",
+            removeInterval: "Удалить",
+            removeAllIntervals: "Удалить все",
+            newInterval: "Новый интервал",
+            editInterval: "Интервал",
+            saveInterval: "Сохранить",
+            timeRequired: "Укажите время начала и окончания интервала",
+            invalidInterval: "Время начала должно быть меньше времени окончания",
             createButton: "Сохранить",
             cancelButton: "Отмена"
         };
@@ -69,7 +83,17 @@ class SettingsSchemaElementView {
             mappingTable: "settingsSchemaMappingTable",
             onlyWithSettings: "settingsSchemaOnlyWithSettings",
             hostsTable: "settingsSchemaHostsTable",
-            helpWindow: "settingsSchemaMappingHelp"
+            helpWindow: "settingsSchemaMappingHelp",
+            individualSchedule: "settingsSchemaIndividualSchedule",
+            scheduleTable: "settingsSchemaScheduleTable",
+            scheduleAdd: "settingsSchemaScheduleAdd",
+            scheduleDelete: "settingsSchemaScheduleDelete",
+            scheduleDeleteAll: "settingsSchemaScheduleDeleteAll",
+            scheduleWindow: "settingsSchemaScheduleWindow",
+            scheduleBeginTime: "settingsSchemaScheduleBeginTime",
+            scheduleEndTime: "settingsSchemaScheduleEndTime",
+            scheduleSave: "settingsSchemaScheduleSave",
+            scheduleCancel: "settingsSchemaScheduleCancel"
         };
 
         webix.html.addStyle(
@@ -97,6 +121,9 @@ class SettingsSchemaElementView {
         const checkMarkingRequiredByEan = saleControl.checkMarkingRequiredByEan !== false;
         const recheckRequestedMarksEnabled = saleControl.recheckRequestedMarksEnabled === true;
         const recheckRequestedMarksTime = parseTime(saleControl.recheckRequestedMarksTime || "10:00:00");
+        const updateSchedule = editedData.updateSchedule || this.defaults.updateSchedule || {};
+        const individualSchedule = updateSchedule.individualSchedule === true;
+        const scheduleRows = this._scheduleRows(updateSchedule.schedulerUpdateDownload || []);
 
         if ($$(this.NAMES.windowId)) {
             $$(this.NAMES.windowId).destructor();
@@ -114,6 +141,9 @@ class SettingsSchemaElementView {
                     const pick = $$(this.NAMES.pickWindow);
                     if (pick)
                         pick.destructor();
+                    const scheduleWindow = $$(this.NAMES.scheduleWindow);
+                    if (scheduleWindow)
+                        scheduleWindow.destructor();
                     this._clearHotkeys();
                 }
             },
@@ -201,6 +231,27 @@ class SettingsSchemaElementView {
                                     rows: [
                                         this._hostsToolbar(),
                                         this._hostsTable(hosts)
+                                    ]
+                                }
+                            },
+                            {
+                                header: this.LABELS.updateSchedule,
+                                body: {
+                                    rows: [
+                                        CheckBox(this.LABELS.individualSchedule, this.NAMES.individualSchedule, {
+                                            value: individualSchedule,
+                                            on: {
+                                                onChange: (enabled) => this._applyScheduleEnabled(!!enabled)
+                                            }
+                                        }),
+                                        {
+                                            view: "template",
+                                            borderless: true,
+                                            autoheight: true,
+                                            template: `${this.LABELS.schedulerTitle} <span style="font-style:italic;font-size:smaller">(${this.LABELS.schedulerTip})</span>`
+                                        },
+                                        this._scheduleToolbar(individualSchedule),
+                                        this._scheduleTable(scheduleRows, individualSchedule)
                                     ]
                                 }
                             }
@@ -544,6 +595,217 @@ class SettingsSchemaElementView {
         }
     }
 
+    _scheduleToolbar(enabled) {
+        return {
+            view: "toolbar",
+            borderless: true,
+            elements: [
+                {
+                    view: "button",
+                    id: this.NAMES.scheduleAdd,
+                    value: this.LABELS.addInterval,
+                    width: 120,
+                    disabled: !enabled,
+                    click: () => this._openScheduleForm()
+                },
+                {
+                    view: "button",
+                    id: this.NAMES.scheduleDelete,
+                    value: this.LABELS.removeInterval,
+                    width: 120,
+                    disabled: true,
+                    click: () => this._removeScheduleInterval()
+                },
+                {
+                    view: "button",
+                    id: this.NAMES.scheduleDeleteAll,
+                    value: this.LABELS.removeAllIntervals,
+                    width: 140,
+                    disabled: !enabled,
+                    click: () => this._removeAllScheduleIntervals()
+                },
+                {}
+            ]
+        };
+    }
+
+    _scheduleTable(rows, enabled) {
+        return {
+            view: "datatable",
+            id: this.NAMES.scheduleTable,
+            select: "row",
+            height: 360,
+            disabled: !enabled,
+            columns: [
+                { id: "beginTime", header: this.LABELS.beginTime, fillspace: true },
+                { id: "endTime", header: this.LABELS.endTime, fillspace: true }
+            ],
+            data: rows,
+            on: {
+                onAfterSelect: () => {
+                    if ($$(this.NAMES.individualSchedule)?.getValue())
+                        $$(this.NAMES.scheduleDelete)?.enable();
+                },
+                onAfterDelete: () => {
+                    $$(this.NAMES.scheduleDelete)?.disable();
+                },
+                onItemDblClick: (id) => this._openScheduleForm(id)
+            }
+        };
+    }
+
+    _scheduleRows(intervals) {
+        return intervals.map((row, index) => ({
+            id: row.id || index + 1,
+            beginTime: row.beginTime || "00:00:00",
+            endTime: row.endTime || "00:00:00"
+        }));
+    }
+
+    _applyScheduleEnabled(enabled = !!$$(this.NAMES.individualSchedule)?.getValue()) {
+        const table = $$(this.NAMES.scheduleTable);
+        const add = $$(this.NAMES.scheduleAdd);
+        const remove = $$(this.NAMES.scheduleDelete);
+        const removeAll = $$(this.NAMES.scheduleDeleteAll);
+
+        if (enabled) {
+            table?.enable();
+            add?.enable();
+            removeAll?.enable();
+            if (!table?.getSelectedId())
+                remove?.disable();
+        } else {
+            table?.disable();
+            add?.disable();
+            remove?.disable();
+            removeAll?.disable();
+        }
+    }
+
+    _openScheduleForm(rowId) {
+        if (!$$(this.NAMES.individualSchedule)?.getValue())
+            return;
+
+        if ($$(this.NAMES.scheduleWindow))
+            $$(this.NAMES.scheduleWindow).destructor();
+
+        const table = $$(this.NAMES.scheduleTable);
+        const item = rowId != null ? table?.getItem(rowId) : null;
+
+        this._setHotkeys(this._scheduleHotkeys());
+
+        webix.ui({
+            view: "window",
+            id: this.NAMES.scheduleWindow,
+            modal: true,
+            width: 520,
+            position: "center",
+            head: item ? this.LABELS.editInterval : this.LABELS.newInterval,
+            on: {
+                onDestruct: () => this._restoreSchemaHotkeys()
+            },
+            body: {
+                rows: [
+                    {
+                        cols: [
+                            TimePicker(
+                                this.LABELS.beginTime,
+                                this.NAMES.scheduleBeginTime,
+                                parseTime(item?.beginTime || "00:00:00")
+                            ),
+                            TimePicker(
+                                this.LABELS.endTime,
+                                this.NAMES.scheduleEndTime,
+                                parseTime(item?.endTime || "23:59:00")
+                            )
+                        ]
+                    },
+                    {
+                        cols: [
+                            {},
+                            {
+                                view: "button",
+                                id: this.NAMES.scheduleSave,
+                                value: this.LABELS.saveInterval,
+                                width: 140,
+                                click: () => this._saveScheduleInterval(rowId)
+                            },
+                            {
+                                view: "button",
+                                id: this.NAMES.scheduleCancel,
+                                value: this.LABELS.cancelButton,
+                                width: 140,
+                                click: () => {
+                                    $$(this.NAMES.scheduleWindow).close();
+                                    this._restoreSchemaHotkeys();
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        }).show();
+    }
+
+    _saveScheduleInterval(rowId) {
+        const beginValue = $$(this.NAMES.scheduleBeginTime)?.getValue();
+        const endValue = $$(this.NAMES.scheduleEndTime)?.getValue();
+
+        if (!beginValue || !endValue) {
+            webix.message({ text: this.LABELS.timeRequired, type: "error" });
+            return;
+        }
+
+        const beginTime = formatTime(beginValue);
+        const endTime = formatTime(endValue);
+
+        if (beginTime >= endTime) {
+            webix.message({ text: this.LABELS.invalidInterval, type: "error" });
+            return;
+        }
+
+        const table = $$(this.NAMES.scheduleTable);
+        if (!table)
+            return;
+
+        if (rowId == null) {
+            const lastId = table.getLastId();
+            const newId = lastId == null ? 1 : this._toInt(lastId) + 1;
+            table.add({ id: newId, beginTime, endTime });
+        } else {
+            table.updateItem(rowId, { id: rowId, beginTime, endTime });
+        }
+
+        $$(this.NAMES.scheduleWindow).close();
+        this._restoreSchemaHotkeys();
+    }
+
+    _removeScheduleInterval() {
+        const table = $$(this.NAMES.scheduleTable);
+        const selected = table?.getSelectedId();
+        if (selected)
+            table.remove(selected);
+    }
+
+    _removeAllScheduleIntervals() {
+        $$(this.NAMES.scheduleTable)?.clearAll();
+        $$(this.NAMES.scheduleDelete)?.disable();
+    }
+
+    _collectSchedule() {
+        const table = $$(this.NAMES.scheduleTable);
+        const rows = table?.serialize ? table.serialize() : [];
+
+        return {
+            individualSchedule: !!$$(this.NAMES.individualSchedule)?.getValue(),
+            schedulerUpdateDownload: rows.map((row, index) => ({
+                id: row.id || index + 1,
+                beginTime: row.beginTime,
+                endTime: row.endTime
+            }))
+        };
+    }
+
     _fillDefaults() {
         const mappings = this.defaults?.gisMtProductMappings || [];
         const table = $$(this.NAMES.mappingTable);
@@ -636,6 +898,10 @@ class SettingsSchemaElementView {
                     checkMarkingRequiredByEan: true,
                     recheckRequestedMarksEnabled: false,
                     recheckRequestedMarksTime: "10:00:00"
+                },
+                updateSchedule: {
+                    individualSchedule: false,
+                    schedulerUpdateDownload: []
                 }
             };
         }
@@ -713,7 +979,8 @@ class SettingsSchemaElementView {
                 checkMarkingRequiredByEan: !!$$(this.NAMES.checkMarkingRequiredByEan).getValue(),
                 recheckRequestedMarksEnabled: !!$$(this.NAMES.recheckRequestedMarksEnabled).getValue(),
                 recheckRequestedMarksTime: formatTime($$(this.NAMES.recheckRequestedMarksTime).getValue())
-            }
+            },
+            updateSchedule: this._collectSchedule()
         };
 
         try {
@@ -763,6 +1030,19 @@ class SettingsSchemaElementView {
             {
                 key: "alt+enter",
                 handler: () => this._clickHotkeyButton(this.NAMES.pickAddButton, this.NAMES.pickWindow)
+            }
+        ];
+    }
+
+    _scheduleHotkeys() {
+        return [
+            {
+                key: "esc",
+                handler: () => this._clickHotkeyButton(this.NAMES.scheduleCancel, this.NAMES.scheduleWindow)
+            },
+            {
+                key: "alt+enter",
+                handler: () => this._clickHotkeyButton(this.NAMES.scheduleSave, this.NAMES.scheduleWindow)
             }
         ];
     }

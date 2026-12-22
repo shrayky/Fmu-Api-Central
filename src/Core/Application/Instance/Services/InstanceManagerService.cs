@@ -134,8 +134,9 @@ public class InstanceManagerService : IInstanceManagerService
         var (needUpdate, updateHash) = await ResolveAvailableUpdate(instanceEntity, fmuApiState.FmuApiSetting);
 
         var softwareUpdateSettings = (await _parametersService.Current()).SoftwareUpdateSettings;
+        var schedule = await ResolveUpdateSchedule(instanceEntity, softwareUpdateSettings);
 
-        if (needUpdate && !softwareUpdateSettings.IsDownloadAllowedNow())
+        if (needUpdate && !schedule.IsAllowedNow())
         {
             _logger.LogInformation(
                 "Обновление для узла {Token} скрыто: текущее время вне разрешённых интервалов загрузки",
@@ -152,7 +153,7 @@ public class InstanceManagerService : IInstanceManagerService
             SoftwareUpdateAvailable = needUpdate,
             UpdateHash = updateHash,
             Success = true,
-            CentralServerProperties = CreateCentralServerProperties(softwareUpdateSettings),
+            CentralServerProperties = CreateCentralServerProperties(softwareUpdateSettings, schedule),
             TrueApiTokens = TrueApiExchangeTokens.ForExchange(
                 organizations,
                 _applicationState.TrueApiTokens(),
@@ -371,8 +372,9 @@ public class InstanceManagerService : IInstanceManagerService
         var entity = entitySearch.Value;
 
         var softwareUpdateSettings = (await _parametersService.Current()).SoftwareUpdateSettings;
+        var schedule = await ResolveUpdateSchedule(entity, softwareUpdateSettings);
 
-        if (!softwareUpdateSettings.IsDownloadAllowedNow())
+        if (!schedule.IsAllowedNow())
             return Result.Failure<SoftwareUpdateFileDownload>("Загрузка обновления недоступна вне разрешённых интервалов");
 
         Result<SoftwareUpdateFileDownload> download;
@@ -717,12 +719,37 @@ public class InstanceManagerService : IInstanceManagerService
                && string.Equals(node.Architecture, update.Architecture, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static CentralServerProperties CreateCentralServerProperties(SoftwareUpdateSettings settings) =>
+    /// <summary>
+    /// Берёт расписание схемы группы, если включено индивидуальное; иначе глобальные настройки распространения.
+    /// </summary>
+    private async Task<ResolvedUpdateSchedule> ResolveUpdateSchedule(
+        InstanceEntity instance,
+        SoftwareUpdateSettings global)
+    {
+        UpdateScheduleSettings? schemaSchedule = null;
+
+        if (!string.IsNullOrEmpty(instance.GroupId))
+        {
+            var groupSearch = await _instanceGroupRepository.GetById(instance.GroupId);
+            if (groupSearch.IsSuccess && !string.IsNullOrEmpty(groupSearch.Value.SettingsSchemaId))
+            {
+                var schemaSearch = await _settingsSchemaRepository.GetById(groupSearch.Value.SettingsSchemaId);
+                if (schemaSearch.IsSuccess)
+                    schemaSchedule = schemaSearch.Value.UpdateSchedule;
+            }
+        }
+
+        return UpdateDownloadSchedule.Resolve(global, schemaSchedule);
+    }
+
+    private static CentralServerProperties CreateCentralServerProperties(
+        SoftwareUpdateSettings settings,
+        ResolvedUpdateSchedule schedule) =>
         new()
         {
             ExchangeServerAddresses = settings.ExchangeServerAddresses,
             ExchangeRequestInterval = settings.ExchangeRequestInterval,
-            SchedulerUpdateDownload = settings.SchedulerUpdateDownload,
+            SchedulerUpdateDownload = schedule.Intervals.ToList(),
         };
 
     public async Task<Result<List<InstanceMonitoringInformation>>> OfflineInstance(DateTime toDate)

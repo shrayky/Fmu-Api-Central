@@ -17,18 +17,10 @@ public class SoftwareUpdateSettings
     public List<ScheduleTimeInterval> SchedulerUpdateDownload { get; set; } = [];
 
     public bool IsDownloadAllowedNow(TimeOnly? now = null)
-    {
-        if (!RestrictUpdatesOutsideSchedule)
-            return true;
-
-        if (SchedulerUpdateDownload.Count == 0)
-            return true;
-
-        var current = now ?? TimeOnly.FromDateTime(DateTime.Now);
-
-        return SchedulerUpdateDownload.Any(interval =>
-            current >= interval.BeginTime && current <= interval.EndTime);
-    }
+        => UpdateDownloadSchedule.IsAllowedNow(
+            RestrictUpdatesOutsideSchedule,
+            SchedulerUpdateDownload,
+            now);
 }
 
 public record ScheduleTimeInterval

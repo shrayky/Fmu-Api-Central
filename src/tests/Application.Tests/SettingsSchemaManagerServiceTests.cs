@@ -3,6 +3,7 @@ using CSharpFunctionalExtensions;
 using Domain.Dto.Responces;
 using Domain.Entitys.InstanceGroup;
 using Domain.Entitys.Interfaces;
+using Domain.Configuration.Options;
 using Domain.Entitys.SettingsSchema;
 using Domain.Entitys.SettingsSchema.Dto;
 using Domain.Entitys.SettingsSchema.Interfaces;
@@ -70,6 +71,82 @@ public class SettingsSchemaManagerServiceTests
         Assert.False(view.SaleControl.CheckMarkingRequiredByEan);
         Assert.True(view.SaleControl.RecheckRequestedMarksEnabled);
         Assert.Equal(new TimeOnly(9, 15), view.SaleControl.RecheckRequestedMarksTime);
+    }
+
+    [Fact]
+    public void Defaults_индивидуальное_расписание_выключено()
+    {
+        var sut = CreateSut(new FakeSchemaRepository());
+
+        var defaults = sut.Defaults();
+
+        Assert.False(defaults.UpdateSchedule.IndividualSchedule);
+        Assert.Empty(defaults.UpdateSchedule.SchedulerUpdateDownload);
+    }
+
+    [Fact]
+    public async Task Create_сохраняет_расписание_обновлений()
+    {
+        var schemas = new FakeSchemaRepository();
+        var sut = CreateSut(schemas);
+
+        var result = await sut.Create(new SettingsSchemaView
+        {
+            Id = "s1",
+            Name = "Магазины",
+            UpdateSchedule = new UpdateScheduleSettings
+            {
+                IndividualSchedule = true,
+                SchedulerUpdateDownload =
+                [
+                    new ScheduleTimeInterval
+                    {
+                        Id = 1,
+                        BeginTime = new TimeOnly(21, 0),
+                        EndTime = new TimeOnly(23, 59)
+                    }
+                ]
+            }
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.True(schemas.Store["s1"].UpdateSchedule.IndividualSchedule);
+        var interval = Assert.Single(schemas.Store["s1"].UpdateSchedule.SchedulerUpdateDownload);
+        Assert.Equal(new TimeOnly(21, 0), interval.BeginTime);
+        Assert.Equal(new TimeOnly(23, 59), interval.EndTime);
+    }
+
+    [Fact]
+    public async Task List_отдаёт_сохранённое_расписание_обновлений()
+    {
+        var schemas = new FakeSchemaRepository();
+        schemas.Store["s1"] = new SettingsSchemaEntity
+        {
+            Id = "s1",
+            Name = "Магазины",
+            UpdateSchedule = new UpdateScheduleSettings
+            {
+                IndividualSchedule = true,
+                SchedulerUpdateDownload =
+                [
+                    new ScheduleTimeInterval
+                    {
+                        Id = 1,
+                        BeginTime = new TimeOnly(0, 0),
+                        EndTime = new TimeOnly(7, 0)
+                    }
+                ]
+            }
+        };
+        var sut = CreateSut(schemas);
+
+        var page = await sut.List(1, 50);
+        var view = Assert.Single(page.Content);
+
+        Assert.True(view.UpdateSchedule.IndividualSchedule);
+        var interval = Assert.Single(view.UpdateSchedule.SchedulerUpdateDownload);
+        Assert.Equal(new TimeOnly(0, 0), interval.BeginTime);
+        Assert.Equal(new TimeOnly(7, 0), interval.EndTime);
     }
 
     private static SettingsSchemaManagerService CreateSut(FakeSchemaRepository schemas)

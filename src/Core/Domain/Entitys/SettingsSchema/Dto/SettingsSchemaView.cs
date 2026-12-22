@@ -23,4 +23,7 @@ public record SettingsSchemaView
 
     [JsonPropertyName("saleControl")]
     public SaleControlSettings SaleControl { get; set; } = new();
+
+    [JsonPropertyName("updateSchedule")]
+    public UpdateScheduleSettings UpdateSchedule { get; set; } = new();
 }

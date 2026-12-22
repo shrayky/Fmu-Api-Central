@@ -11,4 +11,5 @@ public class SettingsSchemaEntity : IHaveStringId
     public List<GisMtProductMapping> GisMtProductMappings { get; set; } = [];
     public List<StringValue> HostsToPing { get; set; } = [];
     public SaleControlSettings SaleControl { get; set; } = new();
+    public UpdateScheduleSettings UpdateSchedule { get; set; } = new();
 }
